@@ -2660,20 +2660,39 @@ function pesertaHadir() {
 }
 
 
-    function teksPlaceholderHadir(teksBiasa) {
+    // Semua peserta terdaftar di musyawarah terpilih (tidak bergantung presensi), urut abjad (awalan "P."/"B." diabaikan)
+    function pesertaTerdaftarUrut() {
+      var el = document.getElementById('selectNamaMusyawarah');
+      var musy = el ? el.value : '';
+      if (!musy) return [];
+      var sudah = {};
+      return pesertaMusyawarah(musy)
+        .filter(function(p) { var k = normNamaP(p.nama); if (!k || sudah[k]) return false; sudah[k] = true; return true; })
+        .sort(function(a, b) {
+          return String(a.nama).replace(/^[PB]\.\s*/i, '')
+            .localeCompare(String(b.nama).replace(/^[PB]\.\s*/i, ''), 'id', { sensitivity: 'base' });
+        });
+    }
+
+    function teksPlaceholderHadir(teksBiasa, semuaPeserta) {
       let musy = document.getElementById('selectNamaMusyawarah').value;
       if (!musy) return '-- Pilih Nama Musyawarah dulu --';
+      if (semuaPeserta) {
+        if (pesertaTerdaftarUrut().length === 0) return '-- Belum ada peserta terdaftar di musyawarah ini --';
+        return teksBiasa;
+      }
       if (pesertaHadir().length === 0) return '-- Belum ada peserta hadir (simpan Presensi dulu) --';
       return teksBiasa;
     }
 
     // Isi satu <select> dengan peserta hadir; pilihan sebelumnya dipertahankan bila masih ada
-    function isiSelectHadir(idSelect, teksBiasa, denganDapukan) {
+    // semuaPeserta = true: isi dengan semua peserta terdaftar (dipakai Laporan & Usulan)
+    function isiSelectHadir(idSelect, teksBiasa, denganDapukan, semuaPeserta) {
       let el = document.getElementById(idSelect);
       if (!el) return;
       let lama = el.value;
-      let html = '<option value="" disabled selected>' + escAttrP(teksPlaceholderHadir(teksBiasa)) + '</option>';
-      pesertaHadir().forEach(function(p) {
+      let html = '<option value="" disabled selected>' + escAttrP(teksPlaceholderHadir(teksBiasa, semuaPeserta)) + '</option>';
+      (semuaPeserta ? pesertaTerdaftarUrut() : pesertaHadir()).forEach(function(p) {
         html += '<option value="' + escAttrP(p.nama) + '"' + (denganDapukan ? ' data-dapukan="' + escAttrP(p.dapukan) + '"' : '') + '>' +
                 escAttrP(p.nama) + ' (' + escAttrP(p.kelompok) + ')</option>';
       });
@@ -2690,13 +2709,13 @@ function pesertaHadir() {
     };
 
     window.renderLaporanDropdowns = function() {
-      let masihAda = isiSelectHadir('laporanNamaPeserta', '-- Pilih Nama --', true);
+      let masihAda = isiSelectHadir('laporanNamaPeserta', '-- Pilih Nama --', true, true);
       let d = document.getElementById('laporanDapukan');
       if (d && !masihAda) d.value = '';
     };
 
     window.renderUsulanDropdowns = function() {
-      let masihAda = isiSelectHadir('usulanNamaPeserta', '-- Pilih Nama --', true);
+      let masihAda = isiSelectHadir('usulanNamaPeserta', '-- Pilih Nama --', true, true);
       let d = document.getElementById('usulanDapukan');
       if (d && !masihAda) d.value = '';
     };
