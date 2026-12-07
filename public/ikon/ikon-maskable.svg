@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34D399"/><stop offset=".55" stop-color="#059669"/><stop offset="1" stop-color="#064E3B"/></linearGradient>
+<radialGradient id="kilau" cx=".25" cy=".18" r=".6"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<linearGradient id="dalam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F472B6"/><stop offset="1" stop-color="#4C1D95"/></linearGradient>
+<clipPath id="c"><rect width="512" height="512" rx="0"/></clipPath></defs>
+<g clip-path="url(#c)"><rect width="512" height="512" fill="url(#bg)"/><rect width="512" height="512" fill="url(#kilau)"/>
+<circle cx="440" cy="460" r="150" fill="#fff" opacity=".08"/></g>
+<g transform="translate(46.08000000000001 46.08000000000001) scale(0.82)">
+<g transform="translate(12 14)" opacity=".35" fill="#022C22">
+  <path d="M120 150h186a36 36 0 0 1 36 36v96a36 36 0 0 1-36 36h-96l-50 42v-42h-40a36 36 0 0 1-36-36v-96a36 36 0 0 1 36-36z" />
+  <path d="M232 238h162a34 34 0 0 1 34 34v80a34 34 0 0 1-34 34h-24v38l-44-38h-94a34 34 0 0 1-34-34v-80a34 34 0 0 1 34-34z" />
+  <circle cx="276" cy="312" r="13" /><circle cx="314" cy="312" r="13" /><circle cx="352" cy="312" r="13" /></g>
+
+  <path d="M120 150h186a36 36 0 0 1 36 36v96a36 36 0 0 1-36 36h-96l-50 42v-42h-40a36 36 0 0 1-36-36v-96a36 36 0 0 1 36-36z" fill="#fff"/>
+  <path d="M232 238h162a34 34 0 0 1 34 34v80a34 34 0 0 1-34 34h-24v38l-44-38h-94a34 34 0 0 1-34-34v-80a34 34 0 0 1 34-34z" fill="#FBBF24"/>
+  <circle cx="276" cy="312" r="13" fill="#064E3B"/><circle cx="314" cy="312" r="13" fill="#064E3B"/><circle cx="352" cy="312" r="13" fill="#064E3B"/><path d="M390 114 C394.68 135.32 394.68 135.32 416 140 C394.68 144.68 394.68 144.68 390 166 C385.32 144.68 385.32 144.68 364 140 C385.32 135.32 385.32 135.32 390 114Z" fill="#FDE68A"/><path d="M130 386 C132.52 397.48 132.52 397.48 144 400 C132.52 402.52 132.52 402.52 130 414 C127.48 402.52 127.48 402.52 116 400 C127.48 397.48 127.48 397.48 130 386Z" fill="#fff"/></g></svg>
