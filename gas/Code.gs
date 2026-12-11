@@ -1333,3 +1333,96 @@ function rapikanHuruf_(teks) {
   bungkus('getDataUsulanLengkap', function (a) { return function () { return (a() || []).map(function (u) { return rapikanField(u, ['laporan', 'uraian', 'keputusan']); }); }; });
   bungkus('getDataHasil', function (a) { return function () { var h = a() || {}; (h.laporan || []).forEach(function (l) { rapikanField(l, ['laporan']); }); return h; }; });
 })();
+
+// =====================================================================
+// ===== SESI TERBUKA (bisa dilanjutkan dari perangkat mana pun) =======
+// =====================================================================
+// Sheet "SesiTerbuka": Nama Musyawarah | Tanggal | Jam | Dibuka | Diperbarui
+// Satu sesi terbuka per nama musyawarah. Hilang saat tombol "Tutup Sesi" ditekan.
+
+function ambilSheetSesiTerbuka_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName('SesiTerbuka');
+  if (!sh) {
+    sh = ss.insertSheet('SesiTerbuka');
+    sh.getRange(1, 1, 1, 5).setValues([['Nama Musyawarah', 'Tanggal', 'Jam', 'Dibuka', 'Diperbarui']]);
+    sh.setFrozenRows(1);
+    sh.getRange('A:E').setNumberFormat('@'); // simpan sebagai teks agar tanggal/jam tidak berubah format
+  }
+  return sh;
+}
+
+function waktuSekarangSesi_() {
+  return Utilities.formatDate(new Date(), SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone(), 'yyyy-MM-dd HH:mm');
+}
+
+// Buka atau perbarui sesi terbuka untuk satu nama musyawarah.
+function bukaSesiTerbuka(data) {
+  var nama = String(data && data.namaMusyawarah || '').trim();
+  var tanggal = String(data && data.tanggal || '').trim().slice(0, 10);
+  var jam = String(data && data.jam || '').trim().slice(0, 5);
+  if (!nama) throw new Error('Nama musyawarah wajib diisi.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) throw new Error('Tanggal sesi tidak valid.');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var sh = ambilSheetSesiTerbuka_();
+    var rows = sh.getDataRange().getValues();
+    var kini = waktuSekarangSesi_();
+    for (var i = 1; i < rows.length; i++) {
+      if (samaTeks_(rows[i][0], nama)) {
+        sh.getRange(i + 1, 1, 1, 5).setValues([[nama, tanggal, jam, teksSelSesi_(rows[i][3], 'yyyy-MM-dd HH:mm') || kini, kini]]);
+        return { namaMusyawarah: nama, tanggal: tanggal, jam: jam };
+      }
+    }
+    sh.appendRow([nama, tanggal, jam, kini, kini]);
+    return { namaMusyawarah: nama, tanggal: tanggal, jam: jam };
+  } finally { lock.releaseLock(); }
+}
+
+// Daftar sesi terbuka beserta identitas yang sudah tersimpan (bila ada).
+function getSesiTerbuka() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName('SesiTerbuka');
+  if (!sh || sh.getLastRow() < 2) return [];
+  var rows = sh.getDataRange().getValues();
+  var sIdent = ss.getSheetByName('Identitas');
+  var ident = sIdent && sIdent.getLastRow() > 1 ? sIdent.getDataRange().getValues() : [];
+  var hasil = [];
+  for (var i = 1; i < rows.length; i++) {
+    var s = {
+      namaMusyawarah: String(rows[i][0] || '').trim(),
+      tanggal: teksSelSesi_(rows[i][1], 'yyyy-MM-dd').slice(0, 10),
+      jam: teksSelSesi_(rows[i][2], 'HH:mm').slice(0, 5),
+      diperbarui: teksSelSesi_(rows[i][4], 'yyyy-MM-dd HH:mm'),
+      identitas: null
+    };
+    if (!s.namaMusyawarah || !s.tanggal) continue;
+    var idx = ident.length ? cariBarisIdentitasSesi_(ident, s.namaMusyawarah, s.tanggal, s.jam) : -1;
+    if (idx >= 0) {
+      s.identitas = {
+        tempat: String(ident[idx][4] || ''),
+        notulis: String(ident[idx][5] || ''),
+        pimpinan: String(ident[idx][6] || ''),
+        pengambilKeputusan: String(ident[idx][7] || '')
+      };
+    }
+    hasil.push(s);
+  }
+  return hasil;
+}
+
+// Tutup sesi terbuka (data musyawarah yang sudah tersimpan tidak disentuh).
+function tutupSesiTerbuka(namaMusyawarah) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('SesiTerbuka');
+    if (!sh || sh.getLastRow() < 2) return 'Tidak ada sesi terbuka.';
+    var rows = sh.getDataRange().getValues();
+    for (var i = rows.length - 1; i >= 1; i--) {
+      if (samaTeks_(rows[i][0], namaMusyawarah)) sh.deleteRow(i + 1);
+    }
+    return 'Sesi ditutup.';
+  } finally { lock.releaseLock(); }
+}

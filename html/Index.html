@@ -1061,8 +1061,8 @@
       </div>
 
       <ul class="nav nav-tabs mb-3 overflow-x-auto flex-nowrap" id="musyawarahTabs" style="white-space: nowrap;">
-        <li class="nav-item"><a class="nav-link active" href="#" onclick="switchSubTab('presensi', this); return false;">Presensi</a></li>
-        <li class="nav-item"><a class="nav-link" href="#" onclick="switchSubTab('identitas', this); return false;">Identitas</a></li>
+        <li class="nav-item"><a class="nav-link active" href="#" onclick="switchSubTab('identitas', this); return false;">Identitas</a></li>
+        <li class="nav-item"><a class="nav-link" href="#" onclick="switchSubTab('presensi', this); return false;">Presensi</a></li>
         <li class="nav-item"><a class="nav-link" href="#" onclick="switchSubTab('review', this); return false;">Review</a></li>
         <li class="nav-item"><a class="nav-link" href="#" onclick="switchSubTab('laporan', this); return false;">Laporan</a></li>
         <li class="nav-item"><a class="nav-link" href="#" onclick="switchSubTab('usulan', this); return false;">Usulan</a></li>
@@ -1070,7 +1070,7 @@
       </ul>
 
       <!-- Tab Presensi -->
-      <div id="tab-presensi" class="sub-tab-content">
+      <div id="tab-presensi" class="sub-tab-content d-none">
         <h4>Presensi Peserta</h4>
         <div class="table-responsive bg-white p-2 p-md-3 rounded shadow-sm mb-3">
           <table class="table table-bordered table-striped align-middle" id="tabelPresensi" style="width: 100%; min-width: 850px; table-layout: fixed;">
@@ -1097,7 +1097,7 @@
       </div>
 
       <!-- Tab Identitas -->
-      <div id="tab-identitas" class="sub-tab-content d-none">
+      <div id="tab-identitas" class="sub-tab-content">
         <h4>Identitas Musyawarah</h4>
         <div class="card p-3 p-md-4 shadow-sm bg-white">
           <form id="formIdentitas">
@@ -1417,8 +1417,10 @@
         target.classList.remove('d-none');
         target.style.display = 'block';
       }
+      if (!element) element = document.querySelector('#musyawarahTabs .nav-link[onclick*="switchSubTab(\'' + tabName + '\'"]');
       if(element) element.classList.add('active');
       if (tabName === 'review') loadReviewTable();
+      if (typeof window.ingatTabSesi === 'function') window.ingatTabSesi(tabName);
     }
 
     // Menutup sesi aktif: hanya mereset tampilan/form, tidak menghapus data di Google Sheets.
@@ -1456,8 +1458,8 @@
       const pembahasan = document.getElementById('detailPembahasanContainer');
       if (pembahasan) pembahasan.innerHTML = '<p class="text-muted">Pilih sesi musyawarah dan usulan untuk memulai pembahasan.</p>';
 
-      // Kembali ke tab Presensi dalam keadaan kosong.
-      switchSubTab('presensi', document.querySelector('#musyawarahTabs .nav-link'));
+      // Kembali ke tab pertama (Identitas) dalam keadaan kosong.
+      switchSubTab('identitas', null);
       alert('Sesi ditutup. Tampilan kerja sudah kosong; data tersimpan dan riwayat Hasil Musyawarah tetap aman.');
     }
 
@@ -3639,6 +3641,15 @@ function pesertaHadir() {
           }
           el.dataset.passwordMusySedangValidasi = '1';
           el.value = nilaiSebelumnya;
+          // Password yang sudah benar di perangkat ini diingat sementara (lihat SESI TERBUKA).
+          if (typeof window.passwordMusyDiingat === 'function' && window.passwordMusyDiingat(nilaiBaru)) {
+            el.dataset.passwordMusySedangValidasi = '0';
+            nilaiSebelumnya = nilaiBaru;
+            el.value = nilaiBaru;
+            if (typeof renderSesudahValid === 'function') renderSesudahValid(idSelect);
+            else el.dispatchEvent(new Event('change', { bubbles: true }));
+            return;
+          }
           var pw = window.prompt('Masukkan password untuk: ' + nilaiBaru);
           if (pw === null) { el.dataset.passwordMusySedangValidasi = '0'; return; }
           google.script.run.withSuccessHandler(function(ok) {
@@ -3649,7 +3660,8 @@ function pesertaHadir() {
             }
             nilaiSebelumnya = nilaiBaru;
             el.value = nilaiBaru;
-            if (typeof renderSesudahValid === 'function') renderSesudahValid();
+            if (typeof window.ingatPasswordMusy === 'function') window.ingatPasswordMusy(nilaiBaru);
+            if (typeof renderSesudahValid === 'function') renderSesudahValid(idSelect);
             else el.dispatchEvent(new Event('change', { bubbles: true }));
           }).withFailureHandler(function(err) {
             el.dataset.passwordMusySedangValidasi = '0';
@@ -3664,6 +3676,8 @@ function pesertaHadir() {
           if (typeof terapkanStatusTersimpan === 'function') terapkanStatusTersimpan();
           if (typeof loadUsulanTable === 'function') loadUsulanTable();
           if (typeof segarkanDropdownHadir === 'function') segarkanDropdownHadir();
+          // Lanjutkan sesi terbuka milik musyawarah ini, atau buka sesi baru bertanggal hari ini.
+          if (typeof window.sesiSetelahPilihMusyawarah === 'function') window.sesiSetelahPilihMusyawarah();
         });
         pasangPemeriksaanPasswordNama('filterHasilNama', function() {
           if (typeof renderHasilMusyawarah === 'function') renderHasilMusyawarah();
@@ -4570,6 +4584,257 @@ function rapikanHuruf_(teks) {
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mulai); else mulai();
       // Jaga-jaga bila nilai diubah lewat kode tanpa memicu peristiwa apa pun.
       setInterval(sinkronSemua, 1000);
+    })();
+  </script>
+  <!-- ===== SESI TERBUKA: lanjutkan sesi dari perangkat mana pun ===== -->
+  <style>
+    #kartuSesiTerbuka{position:fixed;inset:0;z-index:2000;background:rgba(10,30,20,.55);display:none;align-items:center;justify-content:center;padding:16px}
+    #kartuSesiTerbuka.buka{display:flex}
+    #kartuSesiTerbuka .kst-isi{background:#fff;border-radius:18px;max-width:440px;width:100%;padding:20px;box-shadow:0 18px 50px rgba(0,0,0,.3);max-height:90vh;overflow-y:auto}
+    #kartuSesiTerbuka h5{color:#004225;font-weight:700;margin-bottom:4px}
+    #kartuSesiTerbuka .kst-sesi{border:1px solid #e3dccb;border-radius:14px;padding:12px 14px;margin-top:12px;background:#faf8f2}
+    #kartuSesiTerbuka .kst-nama{font-weight:700;color:#1e2a24}
+    #kartuSesiTerbuka .kst-waktu{color:#5b665f;font-size:14px;margin:2px 0 10px}
+    #pesanSesiTerbuka{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2001;background:#004225;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.25);display:none;max-width:92vw;text-align:center}
+  </style>
+  <div id="kartuSesiTerbuka" role="dialog" aria-modal="true"><div class="kst-isi"></div></div>
+  <div id="pesanSesiTerbuka"></div>
+  <script>
+    (function() {
+      var JAM_INGAT_PASSWORD = 12;
+      var KUNCI_PW = 'musyPasswordDiingat';
+      var KUNCI_TAB = 'musyTabTerakhir';
+      var daftarSesi = [];
+      var sedangMenerapkan = false;
+      var NAMA_HARI = ['Ahad', 'Senin', 'Selasa', 'Rabu', 'Kamis', "Jum'at", 'Sabtu'];
+      var NAMA_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+      function $(id) { return document.getElementById(id); }
+      function norm(t) { return String(t || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+      function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+      function bacaLS(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+      function tulisLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+      function modeOperator() { return !!window.SESI_OPERATOR || /[?&]sesi=/.test(location.search); }
+      function dua(n) { return ('0' + n).slice(-2); }
+      function tanggalHariIni() { var d = new Date(); return d.getFullYear() + '-' + dua(d.getMonth() + 1) + '-' + dua(d.getDate()); }
+      function jamSekarang() { var d = new Date(); return dua(d.getHours()) + ':' + dua(d.getMinutes()); }
+      function labelWaktu(s) {
+        var b = String(s.tanggal || '').split('-');
+        if (b.length !== 3) return s.tanggal || '';
+        var d = new Date(Number(b[0]), Number(b[1]) - 1, Number(b[2]));
+        return NAMA_HARI[d.getDay()] + ', ' + Number(b[2]) + ' ' + NAMA_BULAN[d.getMonth()] + ' ' + b[0] + (s.jam ? ' · ' + s.jam.replace(':', '.') : '');
+      }
+      function pesan(teks) {
+        var el = $('pesanSesiTerbuka');
+        el.textContent = teks;
+        el.style.display = 'block';
+        clearTimeout(pesan._t);
+        pesan._t = setTimeout(function() { el.style.display = 'none'; }, 3500);
+      }
+      function panggil(fungsi, args, ok, gagal) {
+        var r = google.script.run.withSuccessHandler(ok || function() {}).withFailureHandler(gagal || function(e) { console.error('[sesi]', fungsi, e); });
+        r[fungsi].apply(r, args || []);
+      }
+
+      // ---- Password diingat sementara per perangkat ----
+      window.ingatPasswordMusy = function(nama) {
+        var d = bacaLS(KUNCI_PW) || {};
+        d[norm(nama)] = Date.now() + JAM_INGAT_PASSWORD * 3600 * 1000;
+        tulisLS(KUNCI_PW, d);
+      };
+      window.passwordMusyDiingat = function(nama) {
+        var d = bacaLS(KUNCI_PW) || {};
+        return (d[norm(nama)] || 0) > Date.now();
+      };
+      window.ingatTabSesi = function(tab) { if (!sedangMenerapkan) tulisLS(KUNCI_TAB, tab); };
+
+      function cariSesi(nama) {
+        for (var i = 0; i < daftarSesi.length; i++) if (norm(daftarSesi[i].namaMusyawarah) === norm(nama)) return daftarSesi[i];
+        return null;
+      }
+      function simpanSesiKeServer() {
+        var musy = $('selectNamaMusyawarah').value;
+        var tgl = $('identitasTanggal').value;
+        if (!musy || !tgl || modeOperator()) return;
+        var s = { namaMusyawarah: musy, tanggal: tgl, jam: $('identitasJam').value || '' };
+        var ada = cariSesi(musy);
+        if (ada) { ada.tanggal = s.tanggal; ada.jam = s.jam; } else daftarSesi.push(s);
+        panggil('bukaSesiTerbuka', [s]);
+      }
+
+      function segarkanTampilanSesi() {
+        if (typeof renderPresensiTable === 'function') renderPresensiTable();
+        if (typeof terapkanStatusTersimpan === 'function') terapkanStatusTersimpan();
+        if (typeof loadUsulanTable === 'function') loadUsulanTable();
+        if (typeof segarkanDropdownHadir === 'function') segarkanDropdownHadir();
+      }
+      function aturTanggalJam(tanggal, jam) {
+        var tgl = $('identitasTanggal'), jm = $('identitasJam');
+        if (jm) jm.value = jam || '';
+        if (tgl) { tgl.value = tanggal || ''; tgl.dispatchEvent(new Event('change', { bubbles: true })); }
+      }
+      function aturPilihan(id, nilai) {
+        var el = $(id);
+        if (!el || !nilai) return;
+        if (Array.prototype.some.call(el.options, function(o) { return o.value === nilai; })) el.value = nilai;
+      }
+      function isiIdentitas(ident) {
+        if (!ident) return;
+        var tempat = $('identitasTempat'), custom = $('identitasTempatCustom');
+        if (tempat && ident.tempat) {
+          var ada = Array.prototype.some.call(tempat.options, function(o) { return o.value === ident.tempat; });
+          if (ada) tempat.value = ident.tempat;
+          else if (custom) { tempat.value = 'Custom'; custom.value = ident.tempat; }
+          if (typeof toggleTempatCustom === 'function') { var c = custom ? custom.value : ''; toggleTempatCustom(); if (custom && tempat.value === 'Custom') custom.value = c; }
+        }
+        aturPilihan('identitasNotulis', ident.notulis);
+        aturPilihan('identitasPimpinan', ident.pimpinan);
+        aturPilihan('identitasPengambilKeputusan', ident.pengambilKeputusan);
+      }
+      function bukaHalamanMusyawarah(tab) {
+        if (typeof window.hpBuka === 'function') window.hpBuka('musyawarah');
+        else if (typeof window.switchSection === 'function') window.switchSection('musyawarah', document.querySelector('.sidebar .nav-link.menu-utama'));
+        if (typeof switchSubTab === 'function') switchSubTab(tab || 'identitas', null);
+      }
+
+      // Tampilkan sesi terbuka di halaman Musyawarah.
+      function terapkanSesi(s) {
+        sedangMenerapkan = true;
+        try {
+          var sel = $('selectNamaMusyawarah');
+          if (sel.value !== s.namaMusyawarah) {
+            sel.value = s.namaMusyawarah;
+            segarkanTampilanSesi();
+          }
+          aturTanggalJam(s.tanggal, s.jam);
+          segarkanTampilanSesi();
+          isiIdentitas(s.identitas);
+          bukaHalamanMusyawarah(bacaLS(KUNCI_TAB) || 'identitas');
+        } finally { sedangMenerapkan = false; }
+      }
+
+      // Dipanggil setelah nama musyawarah dipilih dan password benar.
+      window.sesiSetelahPilihMusyawarah = function() {
+        if (modeOperator()) return;
+        var musy = $('selectNamaMusyawarah').value;
+        if (!musy) return;
+        var form = $('formIdentitas');
+        panggil('getSesiTerbuka', [], function(list) {
+          daftarSesi = list || [];
+          if ($('selectNamaMusyawarah').value !== musy) return;
+          var s = cariSesi(musy);
+          if (s) {
+            if (form) form.reset();
+            terapkanSesi(s);
+            pesan('Melanjutkan sesi ' + musy + ' — ' + labelWaktu(s));
+            return;
+          }
+          // Belum ada sesi terbuka: buka sesi baru bertanggal hari ini & jam sekarang (masih bisa diubah).
+          sedangMenerapkan = true;
+          try {
+            if (form) form.reset();
+            if (typeof toggleTempatCustom === 'function') toggleTempatCustom();
+            aturTanggalJam(tanggalHariIni(), jamSekarang());
+            segarkanTampilanSesi();
+            if (typeof switchSubTab === 'function') switchSubTab('identitas', null);
+          } finally { sedangMenerapkan = false; }
+          tulisLS(KUNCI_TAB, 'identitas');
+          simpanSesiKeServer();
+          pesan('Sesi baru dibuka: ' + labelWaktu({ tanggal: tanggalHariIni(), jam: jamSekarang() }));
+        }, function(err) {
+          // Server tidak terjangkau: tetap isi tanggal hari ini agar data tidak tanpa tanggal.
+          if (!$('identitasTanggal').value) aturTanggalJam(tanggalHariIni(), jamSekarang());
+        });
+      };
+
+      // Tanggal/jam sesi diubah pengguna -> perbarui sesi terbuka di server.
+      function pasangPerubahanTanggal() {
+        var t;
+        ['identitasTanggal', 'identitasJam'].forEach(function(id) {
+          var el = $(id);
+          if (el) el.addEventListener('change', function() {
+            if (sedangMenerapkan) return;
+            clearTimeout(t);
+            t = setTimeout(simpanSesiKeServer, 600);
+          });
+        });
+      }
+
+      // Tombol "Tutup Sesi Musyawarah" juga menutup sesi terbuka di server.
+      function bungkusTutupSesi() {
+        var asli = window.tutupSesiMusyawarah;
+        if (typeof asli !== 'function' || asli._sesiTerbuka) return;
+        var baru = function() {
+          var sel = $('selectNamaMusyawarah');
+          var nama = sel ? sel.value : '';
+          var r = asli.apply(this, arguments);
+          if (nama && sel && !sel.value) {
+            daftarSesi = daftarSesi.filter(function(s) { return norm(s.namaMusyawarah) !== norm(nama); });
+            tulisLS(KUNCI_TAB, 'identitas');
+            panggil('tutupSesiTerbuka', [nama], null, function(err) {
+              alert('Tampilan sudah dikosongkan, tetapi sesi terbuka gagal ditutup di server: ' + (err && err.message ? err.message : err));
+            });
+          }
+          return r;
+        };
+        baru._sesiTerbuka = true;
+        window.tutupSesiMusyawarah = baru;
+      }
+
+      // ---- Kartu "Sesi masih terbuka" saat aplikasi dibuka ----
+      function tutupKartu() { $('kartuSesiTerbuka').classList.remove('buka'); }
+      window.tutupKartuSesiTerbuka = tutupKartu;
+      window.lanjutkanSesiTerbuka = function(i) {
+        var s = daftarSesi[i];
+        if (!s) return;
+        var adaOpsi = Array.prototype.some.call($('selectNamaMusyawarah').options, function(o) { return o.value === s.namaMusyawarah; });
+        if (!adaOpsi) { alert('Nama musyawarah "' + s.namaMusyawarah + '" tidak ada lagi di Master Data.'); return; }
+        if (window.passwordMusyDiingat(s.namaMusyawarah)) { tutupKartu(); terapkanSesi(s); return; }
+        var pw = window.prompt('Masukkan password untuk: ' + s.namaMusyawarah);
+        if (pw === null) return;
+        panggil('verifikasiPasswordMusyawarah', [s.namaMusyawarah, pw], function(ok) {
+          if (!ok) { alert('Password musyawarah salah atau belum diatur. Atur melalui tombol Password pada Master Data.'); return; }
+          window.ingatPasswordMusy(s.namaMusyawarah);
+          tutupKartu();
+          terapkanSesi(s);
+        }, function(err) { alert('Gagal memeriksa password musyawarah: ' + (err && err.message ? err.message : err)); });
+      };
+      function tampilKartu() {
+        if (!daftarSesi.length) return;
+        var html = '<h5><i class="fas fa-clock-rotate-left me-1"></i> Sesi masih terbuka</h5>' +
+          '<div class="text-muted small">Lanjutkan musyawarah yang belum ditutup.</div>';
+        daftarSesi.forEach(function(s, i) {
+          html += '<div class="kst-sesi"><div class="kst-nama">' + esc(s.namaMusyawarah) + '</div>' +
+            '<div class="kst-waktu">' + esc(labelWaktu(s)) + (s.identitas && s.identitas.tempat ? ' · ' + esc(s.identitas.tempat) : '') + '</div>' +
+            '<button type="button" class="btn btn-success w-100" onclick="lanjutkanSesiTerbuka(' + i + ')">Lanjutkan</button></div>';
+        });
+        html += '<button type="button" class="btn btn-outline-secondary w-100 mt-3" onclick="tutupKartuSesiTerbuka()">Nanti saja</button>' +
+          '<div class="text-muted small mt-2">Untuk memulai sesi baru, tekan <b>Tutup Sesi Musyawarah</b> setelah melanjutkan sesi lama.</div>';
+        $('kartuSesiTerbuka').querySelector('.kst-isi').innerHTML = html;
+        $('kartuSesiTerbuka').classList.add('buka');
+      }
+
+      function siap() {
+        var sel = $('selectNamaMusyawarah');
+        return sel && sel.options.length > 1;
+      }
+      function mulai() {
+        pasangPerubahanTanggal();
+        bungkusTutupSesi();
+        var mulaiTunggu = Date.now();
+        (function tunggu() {
+          if (modeOperator()) return;
+          var pesertaSiap = typeof globalDataPeserta !== 'undefined' && globalDataPeserta && globalDataPeserta.length > 0;
+          if (!siap() || (!pesertaSiap && Date.now() - mulaiTunggu < 8000)) { setTimeout(tunggu, 300); return; }
+          bungkusTutupSesi();
+          panggil('getSesiTerbuka', [], function(list) {
+            daftarSesi = list || [];
+            if (modeOperator() || $('selectNamaMusyawarah').value) return;
+            tampilKartu();
+          });
+        })();
+      }
+      if (document.readyState === 'complete') mulai(); else window.addEventListener('load', mulai);
     })();
   </script>
 </body>
