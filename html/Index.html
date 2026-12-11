@@ -746,6 +746,20 @@
     }
   </style>
 
+  <!-- ===== CETAK FORMAT HP: halaman selebar HP (127 mm = 480 px) ===== -->
+  <style>
+    @page hasilHp { size: 127mm 275mm; margin: 0; }
+    @media print {
+      html:has(body.mode-cetak-hasil.cetak-hp), body.mode-cetak-hasil.cetak-hp { page: hasilHp; }
+      body.mode-cetak-hasil.cetak-hp .lembar-majalah.lm-hp {
+        width: 127mm !important; padding: 0 7mm !important; font-size: 17px; line-height: 1.6;
+      }
+      body.mode-cetak-hasil.cetak-hp .lembar-majalah.lm-hp .lm-jarak { height: 9mm; }
+      body.mode-cetak-hasil.cetak-hp .lembar-majalah.lm-hp .lm-judul { font-size: 40px; }
+      body.mode-cetak-hasil.cetak-hp .lembar-majalah.lm-hp .lm-no { font-size: 32px; }
+    }
+  </style>
+
   <!-- ===== UNDUHAN HASIL MUSYAWARAH: VERSI NYAMAN DIBACA DI HP ===== -->
   <style>
     .lembar-majalah.lm-hp { box-sizing: border-box !important; width: 480px !important; padding: 34px 26px 30px !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; font-size: 17px; line-height: 1.6; color: #1e1e1e; }
@@ -2863,10 +2877,13 @@ function pesertaHadir() {
       kolomTombol.classList.add('col-md-3');
       kolomTombol.innerHTML =
         '<div class="d-flex gap-2 flex-wrap">' +
+          '<select class="form-select" id="formatCetakHasil" aria-label="Format cetak"><option value="hp">Cetak: versi HP</option><option value="a4">Cetak: kertas A4</option></select>' +
           '<button type="button" class="btn btn-dark w-100" onclick="previewHasil()"><i class="fas fa-print me-1"></i>Preview / Cetak</button>' +
           '<button type="button" class="btn btn-danger w-100 btn-unduh-hasil" onclick="unduhHasil(\'pdf\')"><i class="fas fa-file-pdf me-1"></i>Unduh PDF</button>' +
           '<button type="button" class="btn btn-success w-100 btn-unduh-hasil" onclick="unduhHasil(\'jpg\')"><i class="fas fa-file-image me-1"></i>Unduh JPG</button>' +
         '</div>';
+      var pilihFormat = document.getElementById('formatCetakHasil');
+      if (pilihFormat) pilihFormat.value = window.CETAK_DEFAULT === 'hp' ? 'hp' : 'a4';
     })();
 
     var URL_HTML2CANVAS = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
@@ -3013,8 +3030,21 @@ function pesertaHadir() {
         return;
       }
       document.body.classList.add('mode-cetak-hasil');
+      // Format versi HP: lembar dicetak selebar layar HP (127 mm), nyaman dibaca sebagai PDF di HP.
+      var elFormat = document.getElementById('formatCetakHasil');
+      var formatHp = (elFormat ? elFormat.value : (window.CETAK_DEFAULT || 'a4')) === 'hp';
+      var lembarHpBaru = [];
+      if (formatHp) {
+        document.body.classList.add('cetak-hp');
+        document.querySelectorAll('#hasilMusyawarahContainer .lembar-majalah:not(.lm-hp)').forEach(function(el) {
+          el.classList.add('lm-hp'); lembarHpBaru.push(el);
+        });
+      }
       var bersihkanModeCetak = function() {
         document.body.classList.remove('mode-cetak-hasil');
+        document.body.classList.remove('cetak-hp');
+        lembarHpBaru.forEach(function(el) { el.classList.remove('lm-hp'); });
+        lembarHpBaru = [];
         window.removeEventListener('afterprint', bersihkanModeCetak);
       };
       window.addEventListener('afterprint', bersihkanModeCetak);

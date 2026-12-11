@@ -5,7 +5,7 @@
   ],
   "functions": {
     "api/*.js": {
-      "includeFiles": "{gas,html,sql}/**",
+      "includeFiles": "{gas/**,html/**,sql/**,public/manifest.webmanifest}",
       "maxDuration": 60
     }
   },

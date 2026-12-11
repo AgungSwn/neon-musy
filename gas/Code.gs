@@ -3,7 +3,7 @@ function doGet(e) {
   if (e && e.parameter && e.parameter.sso && typeof halamanSSOMusyawarah_ === 'function') return halamanSSOMusyawarah_(e);
   // Jika dibuka dari link sesi (?sesi=TOKEN), judul halaman = Nama Musyawarah | Tempat | Waktu.
   // Judul ini yang tampil sebagai label pratinjau link di WhatsApp.
-  var judul = 'Aplikasi Musyawarah Desa';
+  var judul = typeof judulAplikasi_ === 'function' ? judulAplikasi_() : 'Aplikasi Musyawarah Desa';
   var token = e && e.parameter && e.parameter.sesi;
   if (token) {
     try {

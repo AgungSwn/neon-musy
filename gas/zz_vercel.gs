@@ -36,7 +36,8 @@ function getHalamanMusyawarah(versi) {
     html = j === -1 ? html + hp : html.slice(0, j) + hp + html.slice(j);
   }
   var i = html.lastIndexOf('</body>');
-  return i === -1 ? html + SSO_MUSY_JEMBATAN_ : html.slice(0, i) + SSO_MUSY_JEMBATAN_ + html.slice(i);
+  html = i === -1 ? html + SSO_MUSY_JEMBATAN_ : html.slice(0, i) + SSO_MUSY_JEMBATAN_ + html.slice(i);
+  return terapkanMerek_(html);
 }
 
 function halamanSSOMusyawarah_(e) {
@@ -67,7 +68,7 @@ function halamanSSOMusyawarah_(e) {
       '.withFailureHandler(function(e){if(/sudah dipakai|kedaluwarsa/i.test(String(e&&e.message||e)))buka();else gagal(e);})' +
       '.masukSSOMusyawarah(tiket);' +
     '})();</script></body></html>';
-  return HtmlService.createHtmlOutput(html).setTitle('Aplikasi Musyawarah Desa')
+  return HtmlService.createHtmlOutput(html).setTitle(judulAplikasi_())
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
