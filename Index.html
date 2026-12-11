@@ -1780,11 +1780,7 @@
       });
     }
 function urutNama(list) {
-  return list.slice().sort(function(a, b) {
-    var na = a.nama.replace(/^P\.\s*/i, '');
-    var nb = b.nama.replace(/^P\.\s*/i, '');
-    return na.localeCompare(nb, 'id', { sensitivity: 'base' });
-  });
+  return list.slice().sort(bandingPeserta);
 }
     function renderIdentitasDropdowns() {
       let notulisSelect = document.getElementById('identitasNotulis');
@@ -2282,6 +2278,14 @@ function urutNama(list) {
       
       google.script.run.withSuccessHandler(function(pesertaList) {
         globalDataPeserta = pesertaList;
+        // Pemasangan dengan urutan tingkatan: susun peserta per tingkatan (urutan data dalam tingkatan tetap).
+        if (window.URUTAN_KELOMPOK && window.URUTAN_KELOMPOK.length) {
+          var urutK = window.URUTAN_KELOMPOK.map(function(x) { return String(x).trim().toLowerCase(); });
+          var rk = function(p) { var i = urutK.indexOf(String(p.kelompok == null ? '' : p.kelompok).trim().toLowerCase()); return i < 0 ? 999 : i; };
+          globalDataPeserta = pesertaList.map(function(p, i) { return [p, i]; })
+            .sort(function(a, b) { return (rk(a[0]) - rk(b[0])) || (a[1] - b[1]); })
+            .map(function(x) { return x[0]; });
+        }
         loadPesertaTable();
         renderPresensiTable();
         renderIdentitasDropdowns();
@@ -2491,9 +2495,7 @@ function urutNama(list) {
         if (!samaNama(p.namaMusyawarah, s.nama) || !samaNama(p.status, 'Hadir') || !p.nama) return;
         if (!pesertaHadirUnik.some(function(x) { return samaNama(x.nama, p.nama); })) pesertaHadirUnik.push(p);
       });
-      pesertaHadirUnik.sort(function(a, b) {
-        return String(a.nama).replace(/^[PB]\.\s*/i, '').localeCompare(String(b.nama).replace(/^[PB]\.\s*/i, ''), 'id', { sensitivity: 'base' });
-      });
+      pesertaHadirUnik.sort(bandingPeserta);
 
       let jam = String(i.jam || '').trim().slice(0, 5).replace(':', '.');
       let tanggalTeks = tglIndo(i.tanggal);
@@ -2640,6 +2642,30 @@ function urutNama(list) {
   <script>
     var presensiData = [];
 
+    // Urutan peserta. Bila pemasangan mengatur urutan tingkatan (window.URUTAN_KELOMPOK, lihat gas/merek.gs),
+    // peserta diurutkan per tingkatan lalu sesuai urutan data peserta; selain itu urut abjad.
+    function bandingPeserta(a, b) {
+      var nm = function(x) { return String((x && x.nama) || '').replace(/^[PB]\.\s*/i, ''); };
+      var urutan = window.URUTAN_KELOMPOK;
+      if (urutan && urutan.length) {
+        var norm = function(v) { return String(v == null ? '' : v).trim().toLowerCase(); };
+        var kel = function(x) {
+          var k = x && x.kelompok;
+          if (!k && typeof globalDataPeserta !== 'undefined') {
+            var p = (globalDataPeserta || []).find(function(q) { return norm(q.nama) === norm(x && x.nama); });
+            k = p ? p.kelompok : '';
+          }
+          var i = urutan.map(norm).indexOf(norm(k)); return i < 0 ? 999 : i;
+        };
+        var ka = kel(a), kb = kel(b); if (ka !== kb) return ka - kb;
+        if (typeof globalDataPeserta !== 'undefined') {
+          var idx = function(x) { var i = (globalDataPeserta || []).findIndex(function(q) { return norm(q.nama) === norm(x && x.nama); }); return i < 0 ? 99999 : i; };
+          var ia = idx(a), ib = idx(b); if (ia !== ib) return ia - ib;
+        }
+      }
+      return nm(a).localeCompare(nm(b), 'id', { sensitivity: 'base' });
+    }
+
     // Tanggal sesi yang sedang dikerjakan (tab Identitas). Kosong -> hari ini.
     function tanggalSesiAktif() {
       var el = document.getElementById('identitasTanggal');
@@ -2697,15 +2723,7 @@ function pesertaHadir() {
     .filter(function(p) {
       return hadir.indexOf(normNamaP(p.nama)) !== -1;
     })
-    .sort(function(a, b) {
-      return String(a.nama)
-        .replace(/^[PB]\.\s*/i, '')
-        .localeCompare(
-          String(b.nama).replace(/^[PB]\.\s*/i, ''),
-          'id',
-          { sensitivity: 'base' }
-        );
-    });
+    .sort(bandingPeserta);
 }
 
 
@@ -2717,10 +2735,7 @@ function pesertaHadir() {
       var sudah = {};
       return pesertaMusyawarah(musy)
         .filter(function(p) { var k = normNamaP(p.nama); if (!k || sudah[k]) return false; sudah[k] = true; return true; })
-        .sort(function(a, b) {
-          return String(a.nama).replace(/^[PB]\.\s*/i, '')
-            .localeCompare(String(b.nama).replace(/^[PB]\.\s*/i, ''), 'id', { sensitivity: 'base' });
-        });
+        .sort(bandingPeserta);
     }
 
     function teksPlaceholderHadir(teksBiasa, semuaPeserta) {
@@ -3438,9 +3453,7 @@ function pesertaHadir() {
       var tambah = function(p) { var k = String(p.nama || '').trim().toLowerCase(); if (!k || sudah[k]) return; sudah[k] = true; daftar.push(p); };
       (typeof pesertaMusyawarah === 'function' ? pesertaMusyawarah(musy) : []).forEach(tambah);
       sesi.forEach(tambah);
-      daftar.sort(function(a, b) {
-        return String(a.nama).replace(/^[PB]\.\s*/i, '').localeCompare(String(b.nama).replace(/^[PB]\.\s*/i, ''), 'id', { sensitivity: 'base' });
-      });
+      daftar.sort(bandingPeserta);
       window.daftarEditPresensi = daftar;
       if (!daftar.length) { box.innerHTML = '<p class="text-muted mb-0">Belum ada peserta terdaftar untuk musyawarah ini.</p>'; return; }
       var html = '';

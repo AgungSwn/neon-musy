@@ -54,7 +54,10 @@ function opsiMerek_(daftar) {
 
 function terapkanMerek_(html) {
   var m = merek_();
-  var sisip = '<script>window.CETAK_DEFAULT=' + JSON.stringify(m.cetak) + ';</script>';
+  var sisip = '<script>window.CETAK_DEFAULT=' + JSON.stringify(m.cetak) + ';' +
+    // Urutan tingkatan = urutan MEREK_KELOMPOK (peserta diurutkan per tingkatan).
+    (m.aktif && m.kelompok ? 'window.URUTAN_KELOMPOK=' + JSON.stringify(String(m.kelompok).split(',').map(function(x) { return x.trim(); }).filter(String)) + ';' : '') +
+    '</script>';
   if (m.aktif) {
     var ganti = function(dari, ke) { html = html.split(dari).join(ke); };
     if (m.judul) ganti('<title>Aplikasi Musyawarah Desa</title>', '<title>' + escMerek_(m.judul) + '</title>');
