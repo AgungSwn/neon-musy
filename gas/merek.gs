@@ -66,7 +66,13 @@ function terapkanMerek_(html) {
       var img = '<img class="logo-merek" src="' + escMerek_(m.logo) + '" alt="">';
       ganti('<div class="brand-emblem"><i class="fas fa-mosque"></i></div>', '<div class="brand-emblem">' + img + '</div>');
       ganti('<div class="lambang"><i class="fas fa-mosque"></i></div>', '<div class="lambang">' + img + '</div>');
-      sisip += '<style>.brand-emblem .logo-merek{width:84%;height:84%;object-fit:contain}#hpKepala .lambang .logo-merek{width:84%;height:84%;object-fit:contain}</style>';
+      // Logo dua kali lebih besar dari lambang bawaan, tepat di tengah lingkaran.
+      sisip += '<style>' +
+        '.sidebar-brand .brand-emblem{width:128px;height:128px;display:flex;align-items:center;justify-content:center;padding:0}' +
+        '.brand-emblem .logo-merek{display:block;width:90%;height:90%;object-fit:contain;margin:0}' +
+        'body #hpKepala .lambang{width:84px;height:84px;flex:0 0 84px;padding:0}' +
+        'body #hpKepala .lambang .logo-merek{display:block;width:90%;height:90%;object-fit:contain;margin:0}' +
+        '</style>';
     }
     if (m.wilayah) ganti('<small>Desa Candi Badut</small>', '<small>' + escMerek_(m.wilayah) + '</small>');
     if (m.kop) ganti('<span class="lm-cap">DESA CANDI BADUT</span>', '<span class="lm-cap">' + escMerek_(m.kop) + '</span>');
