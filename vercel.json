@@ -5,7 +5,7 @@
   ],
   "functions": {
     "api/*.js": {
-      "includeFiles": "{gas/**,html/**,sql/**,public/manifest.webmanifest}",
+      "includeFiles": "{gas/**,html/**,sql/**,public/manifest.webmanifest,public/merek/*-192.png,public/ikon/ikon-192.png}",
       "maxDuration": 60
     }
   },
@@ -17,6 +17,10 @@
     {
       "source": "/exec",
       "destination": "/api/exec"
+    },
+    {
+      "source": "/favicon.ico",
+      "destination": "/api/favicon"
     },
     {
       "source": "/dev",
