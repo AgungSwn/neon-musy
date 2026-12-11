@@ -4428,5 +4428,149 @@ function rapikanHuruf_(teks) {
     if (baru !== el.value) { el.value = baru; el.dispatchEvent(new Event('input', { bubbles: true })); }
   }, true);
   </script>
+  <!-- ===== PILIHAN NAMA BISA DIKETIK (Identitas, Laporan, Usulan) ===== -->
+  <style>
+    .cari-nama{position:relative}
+    .cari-nama-daftar{position:absolute;left:0;right:0;top:100%;z-index:1060;margin-top:4px;background:#fff;border:1px solid #d9d2bd;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);max-height:260px;overflow-y:auto;display:none}
+    .cari-nama-daftar.buka{display:block}
+    .cari-nama-item{padding:9px 12px;cursor:pointer;border-bottom:1px solid #f1ede2;font-size:15px}
+    .cari-nama-item:last-child{border-bottom:0}
+    .cari-nama-item.aktif,.cari-nama-item:hover{background:#eef5ef}
+    .cari-nama-kosong{padding:9px 12px;color:#888;font-size:14px}
+  </style>
+  <script>
+    (function() {
+      var ID_PILIHAN = ['identitasNotulis', 'identitasPimpinan', 'identitasPengambilKeputusan', 'laporanNamaPeserta', 'usulanNamaPeserta'];
+      var kotak = {};
+
+      function norm(t) { return String(t || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+      function opsiNama(sel) {
+        return Array.prototype.filter.call(sel.options, function(o) { return o.value && !o.disabled; });
+      }
+      function teksTerpilih(sel) {
+        var o = sel.options[sel.selectedIndex];
+        return o && o.value ? o.text : '';
+      }
+
+      function pasang(id) {
+        var sel = document.getElementById(id);
+        if (!sel || kotak[id]) return;
+        var bungkus = document.createElement('div');
+        bungkus.className = 'cari-nama';
+        var inp = document.createElement('input');
+        inp.type = 'text';
+        inp.className = 'form-control';
+        inp.autocomplete = 'off';
+        inp.setAttribute('autocapitalize', 'off');
+        inp.setAttribute('spellcheck', 'false');
+        var daftar = document.createElement('div');
+        daftar.className = 'cari-nama-daftar';
+        sel.parentNode.insertBefore(bungkus, sel);
+        bungkus.appendChild(inp);
+        bungkus.appendChild(daftar);
+        bungkus.appendChild(sel);
+        sel.style.display = 'none';
+        // Wajib-isi dipindah ke kotak ketik (pilihan tersembunyi tidak bisa menampilkan peringatan).
+        if (sel.required) { inp.required = true; sel.required = false; }
+        var k = { sel: sel, inp: inp, daftar: daftar, cocok: [], aktif: 0 };
+        kotak[id] = k;
+
+        function tampil() {
+          var q = norm(inp.value);
+          var semua = opsiNama(sel);
+          // Saat kotak berisi nama terpilih, tampilkan semua nama.
+          if (q && q === norm(teksTerpilih(sel))) q = '';
+          var kata = q ? q.split(' ') : [];
+          k.cocok = semua.filter(function(o) {
+            var t = norm(o.text);
+            return kata.every(function(w) { return t.indexOf(w) !== -1; });
+          });
+          k.aktif = 0;
+          if (!semua.length) {
+            daftar.innerHTML = '<div class="cari-nama-kosong"></div>';
+            daftar.firstChild.textContent = (sel.options[0] && sel.options[0].text) || 'Belum ada nama';
+          } else if (!k.cocok.length) {
+            daftar.innerHTML = '<div class="cari-nama-kosong">Nama tidak ditemukan</div>';
+          } else {
+            daftar.innerHTML = '';
+            k.cocok.forEach(function(o, i) {
+              var d = document.createElement('div');
+              d.className = 'cari-nama-item' + (i === 0 ? ' aktif' : '');
+              d.textContent = o.text;
+              d.addEventListener('mousedown', function(e) { e.preventDefault(); pilih(o); });
+              daftar.appendChild(d);
+            });
+          }
+          daftar.classList.add('buka');
+        }
+        function tutup() { daftar.classList.remove('buka'); }
+        function pilih(o) {
+          var berubah = sel.value !== o.value;
+          sel.value = o.value;
+          inp.value = o.text;
+          tutup();
+          inp.blur();
+          if (berubah) sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        function geserAktif(n) {
+          var item = daftar.querySelectorAll('.cari-nama-item');
+          if (!item.length) return;
+          item[k.aktif] && item[k.aktif].classList.remove('aktif');
+          k.aktif = (k.aktif + n + item.length) % item.length;
+          item[k.aktif].classList.add('aktif');
+          item[k.aktif].scrollIntoView({ block: 'nearest' });
+        }
+
+        inp.addEventListener('focus', function() { inp.select(); tampil(); });
+        inp.addEventListener('input', tampil);
+        inp.addEventListener('keydown', function(e) {
+          if (e.key === 'ArrowDown') { e.preventDefault(); geserAktif(1); }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); geserAktif(-1); }
+          else if (e.key === 'Enter') { e.preventDefault(); if (k.cocok[k.aktif]) pilih(k.cocok[k.aktif]); }
+          else if (e.key === 'Escape') { tutup(); inp.blur(); }
+        });
+        inp.addEventListener('blur', function() {
+          setTimeout(function() {
+            tutup();
+            var q = norm(inp.value);
+            if (!q) {
+              if (sel.value) { sel.value = ''; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+            } else if (k.cocok.length === 1 && q !== norm(teksTerpilih(sel))) {
+              pilih(k.cocok[0]);
+              return;
+            }
+            sinkron(id);
+          }, 150);
+        });
+        sel.addEventListener('change', function() { sinkron(id); });
+        new MutationObserver(function() { sinkron(id); }).observe(sel, { childList: true, attributes: true, attributeFilter: ['disabled'] });
+        var form = sel.form;
+        if (form) form.addEventListener('reset', function() { setTimeout(function() { sinkron(id); }, 0); });
+        sinkron(id);
+      }
+
+      function sinkron(id) {
+        var k = kotak[id];
+        if (!k || document.activeElement === k.inp) return;
+        var ph = k.sel.options[0] && !k.sel.options[0].value ? k.sel.options[0].text : '-- Pilih Nama --';
+        k.inp.placeholder = ph.replace(/^--\s*/, '').replace(/\s*--$/, '') + ' (ketik untuk mencari)';
+        k.inp.value = teksTerpilih(k.sel);
+        k.inp.disabled = k.sel.disabled;
+      }
+      function sinkronSemua() { ID_PILIHAN.forEach(sinkron); }
+
+      // Nilai yang diisi lewat kode (mis. isi ulang identitas tersimpan) ikut ditampilkan di kotak ketik.
+      ['renderIdentitasDropdowns', 'renderLaporanDropdowns', 'renderUsulanDropdowns'].forEach(function(nama) {
+        var asli = window[nama];
+        if (typeof asli !== 'function') return;
+        window[nama] = function() { var r = asli.apply(this, arguments); sinkronSemua(); return r; };
+      });
+
+      function mulai() { ID_PILIHAN.forEach(pasang); }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mulai); else mulai();
+      // Jaga-jaga bila nilai diubah lewat kode tanpa memicu peristiwa apa pun.
+      setInterval(sinkronSemua, 1000);
+    })();
+  </script>
 </body>
 </html>
