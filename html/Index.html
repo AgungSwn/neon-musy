@@ -412,7 +412,12 @@
   left: 2px;
 }
 
+#tabelPeserta tbody td:last-child { white-space: nowrap; }
 /* Satu peserta satu baris: teks panjang dipotong (lengkapnya muncul saat disentuh / diarahkan) */
+#tabelPeserta tbody td:nth-child(2),
+#tabelPeserta tbody td:nth-child(3),
+#tabelPeserta tbody td:nth-child(4),
+#tabelPeserta tbody td:nth-child(5),
 #tabelPresensi tbody td:nth-child(2),
 #tabelPresensi tbody td:nth-child(3),
 #tabelPresensi tbody td:nth-child(4) {
@@ -982,11 +987,11 @@
   <thead>
     <tr>
       <th class="text-center" style="width: 5%;">No</th>
-      <th style="width: 18%;">Nama</th>
-      <th style="width: 13%;">Kelompok</th>
-      <th style="width: 22%;">Dapukan</th>
-      <th style="width: 30%;">Musyawarah</th>
-      <th style="width: 12%;">Aksi</th>
+      <th style="width: 19%;">Nama</th>
+      <th style="width: 18%;">Kelompok</th>
+      <th style="width: 20%;">Dapukan</th>
+      <th style="width: 24%;">Musyawarah</th>
+      <th style="width: 14%;">Aksi</th>
     </tr>
   </thead>
           <tbody></tbody>
@@ -2651,6 +2656,19 @@ function urutNama(list) {
   <script>
     var presensiData = [];
 
+    // Teks sel yang terpotong tetap bisa dibaca lengkap (tooltip).
+    function beriJudulSel_() {
+      document.querySelectorAll('#tabelPresensi tbody td:nth-child(n+2):nth-child(-n+4), #tabelPeserta tbody td:nth-child(n+2):nth-child(-n+5)').forEach(function(td) {
+        var t = td.textContent.trim(); if (td.title !== t) td.title = t;
+      });
+    }
+    document.addEventListener('DOMContentLoaded', function() {
+      ['tabelPresensi', 'tabelPeserta'].forEach(function(id) {
+        var tb = document.querySelector('#' + id + ' tbody');
+        if (tb) new MutationObserver(function() { setTimeout(beriJudulSel_, 0); }).observe(tb, { childList: true });
+      });
+    });
+
     // Urutan peserta. Bila pemasangan mengatur urutan tingkatan (window.URUTAN_KELOMPOK, lihat gas/merek.gs),
     // peserta diurutkan per tingkatan lalu sesuai urutan data peserta; selain itu urut abjad.
     function bandingPeserta(a, b) {
@@ -3821,9 +3839,7 @@ function pesertaHadir() {
       window.renderPresensiTable = function() {
         if (typeof _renderPresensiSebelumnya === 'function') _renderPresensiSebelumnya.apply(this, arguments);
 
-        document.querySelectorAll('#tabelPresensi tbody td:nth-child(2), #tabelPresensi tbody td:nth-child(3), #tabelPresensi tbody td:nth-child(4)').forEach(function(td) {
-          td.title = td.textContent.trim();
-        });
+        beriJudulSel_();
         var selMusy = document.getElementById('selectNamaMusyawarah');
         var musy = selMusy ? selMusy.value : '';
         if (!musy) return;
