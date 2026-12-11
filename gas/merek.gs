@@ -13,6 +13,8 @@
  *    MEREK_KELOMPOK  pilihan kelompok, dipisah koma      (mis. PC Blimbing,PC Klojen)
  *    MEREK_TEMPAT    pilihan tempat, dipisah koma        (boleh kosong: tinggal "Custom")
  *    CETAK_DEFAULT   hp | a4 — format bawaan tombol Preview / Cetak
+ *    MEREK_ISTILAH   ganti istilah di tampilan, mis. Dapukan=Struktur;Kelompok=Tingkatan
+ *                    (hanya label/judul/tombol/pesan — isi data tidak diubah)
  *    MEREK_LOGO      alamat gambar logo di folder public (mis. /merek/ldii.png);
  *                    ikon aplikasi memakai berkas -192, -512, -maskable-192/512, -apple, -32 di sebelahnya
  *
@@ -31,7 +33,8 @@ function merek_() {
     kelompok: env.MEREK_KELOMPOK,
     tempat: env.MEREK_TEMPAT,
     cetak: String(env.CETAK_DEFAULT || '').toLowerCase() === 'hp' ? 'hp' : 'a4',
-    logo: env.MEREK_LOGO || ''
+    logo: env.MEREK_LOGO || '',
+    istilah: env.MEREK_ISTILAH || ''
   };
 }
 
@@ -75,6 +78,12 @@ function terapkanMerek_(html) {
         'body #hpKepala .lambang .logo-merek{display:block;width:88%;height:88%;object-fit:contain;margin:0}' +
         '</style>';
     }
+    if (m.istilah) {
+      var pasangan = String(m.istilah).split(';').map(function(x) { return x.split('='); })
+        .filter(function(x) { return x.length === 2 && x[0].trim() && x[1].trim(); })
+        .map(function(x) { return [x[0].trim(), x[1].trim()]; });
+      if (pasangan.length) sisip += '<script>(' + gantiIstilahKlien_.toString() + ')(' + JSON.stringify(pasangan) + ');</script>';
+    }
     if (m.wilayah) ganti('<small>Desa Candi Badut</small>', '<small>' + escMerek_(m.wilayah) + '</small>');
     if (m.kop) ganti('<span class="lm-cap">DESA CANDI BADUT</span>', '<span class="lm-cap">' + escMerek_(m.kop) + '</span>');
     if (m.kelompok !== undefined) {
@@ -88,4 +97,55 @@ function terapkanMerek_(html) {
   }
   var i = html.indexOf('</head>');
   return i === -1 ? sisip + html : html.slice(0, i) + sisip + html.slice(i);
+}
+
+// Dijalankan di browser: ganti istilah pada label, judul, tombol, placeholder, dan pesan.
+function gantiIstilahKlien_(pasangan) {
+  var aturan = [];
+  pasangan.forEach(function(p) {
+    var a = p[0], b = p[1];
+    var varian = [[a, b], [a.toLowerCase(), b.toLowerCase()], [a.toUpperCase(), b.toUpperCase()]];
+    varian.forEach(function(v) { aturan.push([new RegExp('\\b' + v[0] + '(s?)\\b', 'g'), v[1]]); });
+  });
+  function ganti(t) {
+    var s = String(t == null ? '' : t);
+    aturan.forEach(function(r) { s = s.replace(r[0], r[1]); });
+    return s;
+  }
+  var TAG = /^(LABEL|TH|H1|H2|H3|H4|H5|H6|BUTTON|LEGEND|SMALL|STRONG|B)$/;
+  function bolehDiganti(el) {
+    for (var n = el, i = 0; n && i < 4; n = n.parentElement, i++) {
+      if (n.nodeType !== 1) continue;
+      if (/^(TD|TEXTAREA|SCRIPT|STYLE)$/.test(n.tagName) || (n.classList && (n.classList.contains('lembar-hasil') || n.classList.contains('lm-isi')))) return false;
+      if (TAG.test(n.tagName) || (n.classList && (n.classList.contains('form-label') || n.classList.contains('item')))) return true;
+      if (n.tagName === 'OPTION') return /^\s*--/.test(n.textContent);
+    }
+    return false;
+  }
+  function proses(akar) {
+    if (!akar || !akar.querySelectorAll) return;
+    var w = document.createTreeWalker(akar, NodeFilter.SHOW_TEXT, null), node, daftar = [];
+    while ((node = w.nextNode())) daftar.push(node);
+    daftar.forEach(function(t) {
+      if (!t.parentElement || !bolehDiganti(t.parentElement)) return;
+      var baru = ganti(t.nodeValue); if (baru !== t.nodeValue) t.nodeValue = baru;
+    });
+    akar.querySelectorAll('[placeholder],[aria-label],[title]').forEach(function(el) {
+      ['placeholder', 'aria-label', 'title'].forEach(function(a) {
+        var v = el.getAttribute(a); if (v) { var b = ganti(v); if (b !== v) el.setAttribute(a, b); }
+      });
+    });
+  }
+  ['alert', 'confirm', 'prompt'].forEach(function(f) {
+    var asli = window[f];
+    window[f] = function(pesan) { var arg = Array.prototype.slice.call(arguments); arg[0] = ganti(pesan); return asli.apply(window, arg); };
+  });
+  var antre = false;
+  function jalan() { antre = false; proses(document.body); }
+  function mulai() {
+    jalan();
+    new MutationObserver(function() { if (!antre) { antre = true; setTimeout(jalan, 30); } })
+      .observe(document.body, { childList: true, subtree: true });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mulai); else mulai();
 }
