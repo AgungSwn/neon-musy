@@ -1866,10 +1866,16 @@ function urutNama(list) {
       let dapukan = document.getElementById('laporanDapukan').value;
       let laporan = document.getElementById('isiLaporanTeks').value;
       if (!nama || !laporan) { alert('Lengkapi form!'); return; }
+      const tombolLap = document.querySelector('button[onclick="simpanLaporanKeSheet()"]');
+      if (tombolLap) { if (tombolLap.disabled) return; tombolLap.disabled = true; }
       google.script.run.withSuccessHandler((resp) => {
+        if (tombolLap) tombolLap.disabled = false;
         alert(resp || 'Laporan disimpan!');
         document.getElementById('formLaporan').reset();
         document.getElementById('laporanDapukan').value = '';
+      }).withFailureHandler((err) => {
+        if (tombolLap) tombolLap.disabled = false;
+        alert('Gagal menyimpan laporan: ' + (err && err.message ? err.message : err));
       }).simpanDataLaporan({
         namaMusyawarah: selectedMusy,
         nama: nama,
@@ -2451,8 +2457,18 @@ function urutNama(list) {
       });
 
       // Peserta berstatus Hadir untuk nama musyawarah ini (unik, urut abjad tanpa gelar P./B.).
+      // Presensi bertanggal dicocokkan dengan tanggal sesi. Data lama tanpa tanggal
+      // hanya dipakai bila sesi ini belum punya presensi bertanggal.
+      let presensiSesi = (hasilData.presensi || []).filter(function(p) {
+        return samaNama(p.namaMusyawarah, s.nama) && p.tanggalSesi && normTanggalHasil(p.tanggalSesi) === normTanggalHasil(s.tanggal);
+      });
+      if (!presensiSesi.length) {
+        presensiSesi = (hasilData.presensi || []).filter(function(p) {
+          return samaNama(p.namaMusyawarah, s.nama) && !p.tanggalSesi;
+        });
+      }
       let pesertaHadirUnik = [];
-      (hasilData.presensi || []).forEach(function(p) {
+      presensiSesi.forEach(function(p) {
         if (!samaNama(p.namaMusyawarah, s.nama) || !samaNama(p.status, 'Hadir') || !p.nama) return;
         if (!pesertaHadirUnik.some(function(x) { return samaNama(x.nama, p.nama); })) pesertaHadirUnik.push(p);
       });
@@ -2605,6 +2621,20 @@ function urutNama(list) {
   <script>
     var presensiData = [];
 
+    // Tanggal sesi yang sedang dikerjakan (tab Identitas). Kosong -> hari ini.
+    function tanggalSesiAktif() {
+      var el = document.getElementById('identitasTanggal');
+      var v = el ? String(el.value || '').trim().slice(0, 10) : '';
+      if (v) return v;
+      var d = new Date();
+      return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    }
+    // Presensi tersimpan milik sesi aktif (nama musyawarah + tanggal sesi).
+    function presensiSesiIni(r, musy) {
+      return normNamaP(r.namaMusyawarah) === normNamaP(musy) &&
+        String(r.tanggalSesi || '').slice(0, 10) === tanggalSesiAktif();
+    }
+
     
 function normNamaP(s) {
   return String(s == null ? '' : s)
@@ -2637,7 +2667,7 @@ function pesertaHadir() {
 
   var hadir = presensiData
     .filter(function(r) {
-      return normNamaP(r.namaMusyawarah) === normNamaP(musy) &&
+      return presensiSesiIni(r, musy) &&
         normNamaP(r.status) === 'hadir';
     })
     .map(function(r) {
@@ -2733,7 +2763,7 @@ function pesertaHadir() {
       let awalan = { 'Hadir': 'hadir_', 'Ijin': 'ijin_', 'Alpha': 'alpha_', 'BG': 'bg_' };
       pesertaMusyawarah(musy).forEach(function(p, idx) {
         let rec = presensiData.find(function(r) {
-          return normNamaP(r.namaMusyawarah) === normNamaP(musy) && normNamaP(r.nama) === normNamaP(p.nama);
+          return presensiSesiIni(r, musy) && normNamaP(r.nama) === normNamaP(p.nama);
         });
         if (!rec || !awalan[rec.status]) return;
         let radio = document.getElementById(awalan[rec.status] + idx);
@@ -2761,22 +2791,34 @@ function pesertaHadir() {
         return { nama: p.nama, kelompok: p.kelompok, dapukan: p.dapukan, status: radio ? radio.value : 'Hadir' };
       });
 
+      // Presensi disimpan per tanggal sesi. Bila tanggal di tab Identitas belum diisi, pakai hari ini.
+      let elTgl = document.getElementById('identitasTanggal');
+      if (elTgl && !elTgl.value) {
+        elTgl.value = tanggalSesiAktif();
+        elTgl.dispatchEvent(new Event('change'));
+      }
+      let tgl = tanggalSesiAktif();
+      let tombol = document.querySelector('button[onclick="simpanPresensiKeSheet()"]');
+      if (tombol) tombol.disabled = true;
+
       google.script.run
         .withSuccessHandler(function(resp) {
+          if (tombol) tombol.disabled = false;
           // perbarui data lokal agar dropdown langsung ikut berubah
           presensiData = presensiData.filter(function(r) {
-            return !(normNamaP(r.namaMusyawarah) === normNamaP(musy) && list.some(function(x) { return normNamaP(x.nama) === normNamaP(r.nama); }));
+            return !(presensiSesiIni(r, musy) && list.some(function(x) { return normNamaP(x.nama) === normNamaP(r.nama); }));
           });
           list.forEach(function(x) {
-            presensiData.push({ namaMusyawarah: musy, nama: x.nama, kelompok: x.kelompok, dapukan: x.dapukan, status: x.status });
+            presensiData.push({ namaMusyawarah: musy, nama: x.nama, kelompok: x.kelompok, dapukan: x.dapukan, status: x.status, tanggalSesi: tgl });
           });
           segarkanDropdownHadir();
           alert(resp || 'Presensi disimpan!');
         })
         .withFailureHandler(function(err) {
+          if (tombol) tombol.disabled = false;
           alert('Gagal menyimpan presensi: ' + (err && err.message ? err.message : err));
         })
-        .simpanPresensiCepat({ namaMusyawarah: musy, presensiList: list });
+        .simpanPresensiCepat({ namaMusyawarah: musy, tanggalSesi: tgl, presensiList: list });
     }
 
     // Bungkus fungsi lama (isinya tidak diubah)
@@ -2791,6 +2833,13 @@ function pesertaHadir() {
       // Ganti musyawarah -> daftar peserta di tab Identitas/Laporan/Usulan ikut berganti
       let selMusy = document.getElementById('selectNamaMusyawarah');
       if (selMusy) selMusy.addEventListener('change', segarkanDropdownHadir);
+
+      // Ganti tanggal sesi -> tampilkan presensi milik tanggal itu
+      let inTgl = document.getElementById('identitasTanggal');
+      if (inTgl) inTgl.addEventListener('change', function() {
+        if (selMusy && selMusy.value && typeof window.renderPresensiTable === 'function') window.renderPresensiTable();
+        segarkanDropdownHadir();
+      });
 
       // Saat aplikasi dibuka, ambil presensi yang sudah tersimpan
       let _onload2 = window.onload;
@@ -3625,7 +3674,7 @@ function pesertaHadir() {
         var awalan = { 'Hadir': 'hadir_', 'Ijin': 'ijin_', 'Alpha': 'alpha_', 'BG': 'bg_' };
         pesertaMusyawarah(musy).forEach(function(p, idx) {
           var rec = presensiData.find(function(r) {
-            return normNamaP(r.namaMusyawarah) === normNamaP(musy) && normNamaP(r.nama) === normNamaP(p.nama);
+            return presensiSesiIni(r, musy) && normNamaP(r.nama) === normNamaP(p.nama);
           });
           // Sudah punya status tersimpan: biarkan sesuai data. Belum ada: default Alpha.
           if (rec && awalan[rec.status]) return;

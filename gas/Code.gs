@@ -275,7 +275,29 @@ function simpanDataLaporan(data) {
   }
   var tanggalSesi = String(data.tanggalSesi || "").trim();
   if (!tanggalSesi) throw new Error("Tanggal sesi belum diisi. Simpan identitas musyawarah terlebih dahulu.");
-  sheet.appendRow([data.namaMusyawarah, data.nama, data.dapukan, data.laporan, new Date(), tanggalSesi]);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    // Cegah laporan dobel: laporan yang sama persis dari orang yang sama dalam 2 menit terakhir diabaikan.
+    var sama = function(a, b) { return String(a == null ? "" : a).trim() === String(b == null ? "" : b).trim(); };
+    var akhir = sheet.getLastRow();
+    if (akhir > 1) {
+      var mulai = Math.max(2, akhir - 19);
+      var terakhir = sheet.getRange(mulai, 1, akhir - mulai + 1, 6).getValues();
+      var sekarang = Date.now();
+      for (var i = 0; i < terakhir.length; i++) {
+        var r = terakhir[i];
+        var waktu = r[4] instanceof Date ? r[4].getTime() : 0;
+        if (sama(r[0], data.namaMusyawarah) && sama(r[1], data.nama) && sama(r[3], data.laporan) &&
+            waktu && sekarang - waktu < 120000) {
+          return "Laporan ini sudah tersimpan.";
+        }
+      }
+    }
+    sheet.appendRow([data.namaMusyawarah, data.nama, data.dapukan, data.laporan, new Date(), tanggalSesi]);
+  } finally {
+    lock.releaseLock();
+  }
   return "Laporan berhasil disimpan ke Google Sheet!";
 }
 
@@ -646,7 +668,7 @@ function getDataHasil() {
   hasil.usulan = getDataUsulanLengkap();
 
   // Data peserta hadir untuk ditampilkan pada lembar Hasil Musyawarah.
-  // Sheet Presensi menyimpan status terakhir per nama musyawarah dan peserta.
+  // Sheet Presensi menyimpan status per nama musyawarah, peserta, dan tanggal sesi.
   var sPresensi = ss.getSheetByName("Presensi");
   if (sPresensi && sPresensi.getLastRow() > 1) {
     var dPresensi = sPresensi.getDataRange().getValues();
@@ -657,7 +679,8 @@ function getDataHasil() {
         nama: String(dPresensi[p][1] || "").trim(),
         kelompok: String(dPresensi[p][2] || "").trim(),
         dapukan: String(dPresensi[p][3] || "").trim(),
-        status: String(dPresensi[p][4] || "").trim()
+        status: String(dPresensi[p][4] || "").trim(),
+        tanggalSesi: normTanggal_(dPresensi[p][5])
       });
     }
   }
@@ -735,7 +758,18 @@ function editUsulanHasil(data) {
 // ======== TAMBAHAN BARU: PRESENSI TERSIMPAN (kode lama utuh) =========
 // =====================================================================
 
-// Ambil seluruh data presensi dari Sheet "Presensi"
+// Tanggal sesi presensi sebagai teks yyyy-MM-dd (kosong untuk data lama tanpa tanggal).
+function tanggalPresensi_(v) {
+  if (v instanceof Date && !isNaN(v.getTime())) {
+    return Utilities.formatDate(v, SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || "Asia/Jakarta", "yyyy-MM-dd");
+  }
+  var s = String(v == null ? "" : v).trim();
+  var m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+  if (m) return m[3] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2);
+  return s.slice(0, 10);
+}
+
+// Ambil seluruh data presensi dari Sheet "Presensi" (satu baris = satu peserta pada satu sesi)
 function getDataPresensi() {
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Presensi");
   if (!sheet) return [];
@@ -744,17 +778,19 @@ function getDataPresensi() {
   for (var i = 1; i < data.length; i++) {
     if (!data[i][0]) continue;
     hasil.push({
-      namaMusyawarah: data[i][0].toString(),
-      nama: data[i][1].toString(),
-      kelompok: data[i][2].toString(),
-      dapukan: data[i][3].toString(),
-      status: data[i][4].toString()
+      namaMusyawarah: String(data[i][0] == null ? "" : data[i][0]),
+      nama: String(data[i][1] == null ? "" : data[i][1]),
+      kelompok: String(data[i][2] == null ? "" : data[i][2]),
+      dapukan: String(data[i][3] == null ? "" : data[i][3]),
+      status: String(data[i][4] == null ? "" : data[i][4]),
+      tanggalSesi: tanggalPresensi_(data[i][5])
     });
   }
   return hasil;
 }
 
-// Simpan presensi sekaligus (satu kali baca & tulis, jauh lebih cepat dari simpanDataPresensi)
+// Simpan presensi satu sesi sekaligus. Kunci: Nama Musyawarah + Nama Peserta + Tanggal Sesi,
+// jadi presensi rapat baru TIDAK menimpa presensi rapat sebelumnya.
 function simpanPresensiCepat(payload) {
   var lock = LockService.getScriptLock();
   lock.waitLock(15000);
@@ -763,34 +799,35 @@ function simpanPresensiCepat(payload) {
     var sheet = ss.getSheetByName("Presensi");
     if (!sheet) {
       sheet = ss.insertSheet("Presensi");
-      sheet.appendRow(["Nama Musyawarah", "Nama Peserta", "Kelompok", "Dapukan", "Status Kehadiran"]);
+      sheet.appendRow(["Nama Musyawarah", "Nama Peserta", "Kelompok", "Jabatan", "Status Kehadiran", "Tanggal Sesi"]);
     }
+    var tz = ss.getSpreadsheetTimeZone() || "Asia/Jakarta";
+    var tanggal = tanggalPresensi_(payload.tanggalSesi);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) tanggal = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
     var norm = function(x) { return String(x === null || x === undefined ? "" : x).trim().toLowerCase(); };
     var rows = sheet.getDataRange().getValues();
     var indeks = {};
     for (var i = 1; i < rows.length; i++) {
-      indeks[norm(rows[i][0]) + "||" + norm(rows[i][1])] = i;
+      var tglBaris = tanggalPresensi_(rows[i][5]);
+      if (!tglBaris) continue; // data lama tanpa tanggal tidak ditimpa
+      indeks[norm(rows[i][0]) + "||" + norm(rows[i][1]) + "||" + tglBaris] = i;
     }
     var barisBaru = [];
-    var adaUbah = false;
     payload.presensiList.forEach(function(item) {
-      var kunci = norm(payload.namaMusyawarah) + "||" + norm(item.nama);
+      var kunci = norm(payload.namaMusyawarah) + "||" + norm(item.nama) + "||" + tanggal;
+      if (indeks[kunci] === -1) return; // nama ganda dalam satu kiriman
       if (indeks[kunci] !== undefined) {
-        rows[indeks[kunci]][4] = item.status;
-        adaUbah = true;
+        var r = indeks[kunci] + 1;
+        sheet.getRange(r, 3, 1, 3).setValues([[item.kelompok, item.dapukan, item.status]]);
       } else {
-        barisBaru.push([payload.namaMusyawarah, item.nama, item.kelompok, item.dapukan, item.status]);
+        barisBaru.push([payload.namaMusyawarah, item.nama, item.kelompok, item.dapukan, item.status, tanggal]);
+        indeks[kunci] = -1;
       }
     });
-    if (adaUbah && rows.length > 1) {
-      var kolomStatus = [];
-      for (var j = 1; j < rows.length; j++) kolomStatus.push([rows[j][4]]);
-      sheet.getRange(2, 5, kolomStatus.length, 1).setValues(kolomStatus);
-    }
     if (barisBaru.length > 0) {
-      sheet.getRange(sheet.getLastRow() + 1, 1, barisBaru.length, 5).setValues(barisBaru);
+      sheet.getRange(sheet.getLastRow() + 1, 1, barisBaru.length, 6).setValues(barisBaru);
     }
-    return "Presensi berhasil disimpan";
+    return "Presensi tanggal " + tanggal + " berhasil disimpan";
   } finally {
     lock.releaseLock();
   }
