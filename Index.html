@@ -2776,8 +2776,8 @@ function pesertaHadir() {
       return teksBiasa;
     }
 
-    // Isi satu <select> dengan peserta hadir; pilihan sebelumnya dipertahankan bila masih ada
-    // semuaPeserta = true: isi dengan semua peserta terdaftar (dipakai Laporan & Usulan)
+    // Isi satu <select> dengan peserta; pilihan sebelumnya dipertahankan bila masih ada
+    // semuaPeserta = true: isi dengan semua peserta terdaftar (dipakai Identitas, Laporan & Usulan)
     function isiSelectHadir(idSelect, teksBiasa, denganDapukan, semuaPeserta) {
       let el = document.getElementById(idSelect);
       if (!el) return;
@@ -2794,9 +2794,10 @@ function pesertaHadir() {
 
     // Pengganti fungsi lama dengan nama sama (fungsi lama tetap ada, tidak diubah)
     window.renderIdentitasDropdowns = function() {
-      isiSelectHadir('identitasNotulis', '-- Pilih Peserta --', false);
-      isiSelectHadir('identitasPimpinan', '-- Pilih Peserta --', false);
-      isiSelectHadir('identitasPengambilKeputusan', '-- Pilih Peserta --', false);
+      // Identitas, Laporan, dan Usulan memakai semua peserta terdaftar (tidak bergantung presensi).
+      isiSelectHadir('identitasNotulis', '-- Pilih Peserta --', false, true);
+      isiSelectHadir('identitasPimpinan', '-- Pilih Peserta --', false, true);
+      isiSelectHadir('identitasPengambilKeputusan', '-- Pilih Peserta --', false, true);
     };
 
     window.renderLaporanDropdowns = function() {
