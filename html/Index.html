@@ -2387,8 +2387,8 @@ function urutNama(list) {
             <div class="mb-3 p-3 border rounded bg-light">
               <strong>${i + 1}. ${highlightResumeText(u.laporan)}</strong><br>
               <small class="text-muted">Pengusul: ${highlightResumeText(u.nama)} (${highlightResumeText(u.dapukan)})</small>
-              <div class="mt-2"><strong>Uraian:</strong> ${highlightResumeText(u.uraian || '-')}</div>
-              <div><strong>Keputusan:</strong> <span class="teks-keputusan">${highlightResumeText(u.keputusan || 'Belum ada keputusan')}</span></div>
+              <div class="mt-2"><strong>Uraian:</strong> ${(window.daftarRapi || String)(highlightResumeText(u.uraian || '-'))}</div>
+              <div><strong>Keputusan:</strong> <span class="teks-keputusan">${(window.daftarRapi || String)(highlightResumeText(u.keputusan || 'Belum ada keputusan'))}</span></div>
               <div><strong>Deadline:</strong> ${highlightResumeText(u.deadline || '-')} | <strong>PIC:</strong> ${highlightResumeText(u.pic || '-')}</div>
             </div>
           `;
@@ -2667,7 +2667,7 @@ function urutNama(list) {
               '<div class="lm-no">' + String(idx + 1).padStart(2, '0') + '</div>' +
               '<div class="lm-isi">' +
                 '<div class="lm-judul-item">' + escHasil(u.laporan || '-') + '</div>' +
-                '<div class="lm-keputusan">' + escHasil(u.keputusan || '-') + '</div>' +
+                '<div class="lm-keputusan">' + (window.daftarRapi || String)(escHasil(u.keputusan || '-')) + '</div>' +
                 '<div class="lm-meta">' + (meta ? meta + ' &nbsp;·&nbsp; ' : '') +
                   '<select class="aksi-select lm-status" onchange="ubahAksiHasil(' + Number(u.id) + ', this)" aria-label="Status tindak lanjut">' + opsi + '</select>' +
                 '</div>' +
@@ -4502,8 +4502,8 @@ function pesertaHadir() {
           h += '<div class="mb-3 p-3 border rounded bg-light">' +
             '<strong>' + (i + 1) + '. ' + sorot(u.laporan, k) + '</strong><br>' +
             '<small class="text-muted">Pengusul: ' + sorot(u.nama, k) + (u.dapukan ? ' (' + sorot(u.dapukan, k) + ')' : '') + '</small>' +
-            '<div class="mt-2"><strong>Uraian:</strong> ' + sorot(u.uraian || '-', k) + '</div>' +
-            '<div><strong>Keputusan:</strong> <span class="teks-keputusan">' + sorot(u.keputusan || 'Belum ada keputusan', k) + '</span></div>' +
+            '<div class="mt-2"><strong>Uraian:</strong> ' + (window.daftarRapi || String)(sorot(u.uraian || '-', k)) + '</div>' +
+            '<div><strong>Keputusan:</strong> <span class="teks-keputusan">' + (window.daftarRapi || String)(sorot(u.keputusan || 'Belum ada keputusan', k)) + '</span></div>' +
             '<div><strong>Deadline:</strong> ' + sorot(u.deadline ? tgl(u.deadline) : '-', k) + ' | <strong>PIC:</strong> ' + sorot(u.pic || '-', k) + '</div>' +
             '</div>';
         });
@@ -4956,6 +4956,179 @@ function rapikanHuruf_(teks) {
         })();
       }
       if (document.readyState === 'complete') mulai(); else window.addEventListener('load', mulai);
+    })();
+  </script>
+  <!-- ===== POIN & PENOMORAN RAPI di kotak Uraian / Keputusan ===== -->
+  <style>
+    .alat-daftar{display:flex;gap:6px;margin:0 0 6px;flex-wrap:wrap}
+    .alat-daftar button{border:1px solid #d9d2bd;background:#fff;color:#004225;border-radius:9px;padding:4px 11px;font-size:13px;font-weight:600;line-height:1.4}
+    .alat-daftar button:active{background:#eef5ef}
+    .alat-daftar .ad-petunjuk{font-size:11.5px;color:#8a8f88;align-self:center}
+    .teks-daftar{white-space:normal}
+    .teks-daftar .bd-baris{display:flex;gap:6px;align-items:baseline}
+    .teks-daftar .bd-tanda{flex:0 0 auto;min-width:1.4em;text-align:right;font-variant-numeric:tabular-nums}
+    .teks-daftar .bd-isi{flex:1 1 auto;min-width:0}
+    .teks-daftar .bd-biasa{min-height:.6em}
+  </style>
+  <script>
+    (function() {
+      var PILIH_TA = 'textarea.pb-teks, #tpUraian, #tpKeputusan';
+      var RE_TANDA = /^(\s*)(•|-|\*|\d{1,3}[.)]|[a-z][.)])\s+/;
+
+      function jenisTanda(t) {
+        if (!t) return '';
+        if (/^\d/.test(t)) return 'nomor';
+        if (/^[a-z]/.test(t)) return 'huruf';
+        return 'poin';
+      }
+      function tandaBerikut(t) {
+        var j = jenisTanda(t);
+        if (j === 'nomor') return (parseInt(t, 10) + 1) + t.slice(-1);
+        if (j === 'huruf') return String.fromCharCode(Math.min(t.charCodeAt(0) + 1, 122)) + t.slice(-1);
+        return '•';
+      }
+      function batasBaris(v, pos) {
+        var awal = v.lastIndexOf('\n', pos - 1) + 1;
+        var akhir = v.indexOf('\n', pos); if (akhir < 0) akhir = v.length;
+        return [awal, akhir];
+      }
+      function pemicu(ta) { ta.dispatchEvent(new Event('input', { bubbles: true })); }
+
+      // Nomori ulang blok bernomor yang berurutan di sekitar baris tertentu.
+      function nomoriUlang(ta, posisi) {
+        var baris = ta.value.split('\n');
+        var idx = ta.value.slice(0, posisi).split('\n').length - 1;
+        var m = baris[idx] && baris[idx].match(RE_TANDA);
+        if (!m || jenisTanda(m[2]) === 'poin') return;
+        var jenis = jenisTanda(m[2]), indent = m[1];
+        var cocok = function(b) { var x = b.match(RE_TANDA); return x && x[1] === indent && jenisTanda(x[2]) === jenis; };
+        var a = idx; while (a > 0 && cocok(baris[a - 1])) a--;
+        var mulai = baris[a].match(RE_TANDA)[2];
+        var n = jenis === 'nomor' ? parseInt(mulai, 10) : mulai.charCodeAt(0);
+        var akhiran = mulai.slice(-1);
+        var berubah = false;
+        for (var i = a; i < baris.length && cocok(baris[i]); i++) {
+          var tanda = (jenis === 'nomor' ? String(n) : String.fromCharCode(Math.min(n, 122))) + akhiran;
+          var baru = baris[i].replace(RE_TANDA, indent + tanda + ' ');
+          if (baru !== baris[i]) { baris[i] = baru; berubah = true; }
+          n++;
+        }
+        if (!berubah) return;
+        var selS = ta.selectionStart, selE = ta.selectionEnd, panjangLama = ta.value.length;
+        ta.value = baris.join('\n');
+        var geser = ta.value.length - panjangLama;
+        ta.setSelectionRange(selS + (selS > posisi ? geser : 0), selE + (selE > posisi ? geser : 0));
+      }
+
+      // Enter di baris berpoin/bernomor: lanjutkan daftar; Enter di butir kosong: akhiri daftar.
+      function tanganiEnter(ta) {
+        if (ta.selectionStart !== ta.selectionEnd) return false;
+        var v = ta.value, pos = ta.selectionStart;
+        var b = batasBaris(v, pos);
+        var baris = v.slice(b[0], b[1]);
+        var m = baris.match(RE_TANDA);
+        if (!m) return false;
+        if (pos < b[0] + m[0].length) return false;
+        if (!baris.slice(m[0].length).trim()) {
+          ta.setRangeText('', b[0], b[1], 'start');
+          ta.setSelectionRange(b[0], b[0]);
+          pemicu(ta);
+          return true;
+        }
+        var sisip = '\n' + m[1] + tandaBerikut(m[2]) + ' ';
+        ta.setRangeText(sisip, pos, pos, 'end');
+        nomoriUlang(ta, ta.selectionStart);
+        pemicu(ta);
+        return true;
+      }
+
+      // Tombol Poin / Nomor: pasang atau lepas tanda pada baris yang dipilih.
+      function ubahDaftar(ta, jenis) {
+        var v = ta.value;
+        var a = v.lastIndexOf('\n', ta.selectionStart - 1) + 1;
+        var akhirPilih = ta.selectionEnd > ta.selectionStart && v[ta.selectionEnd - 1] === '\n' ? ta.selectionEnd - 1 : ta.selectionEnd;
+        var z = v.indexOf('\n', akhirPilih); if (z < 0) z = v.length;
+        var baris = v.slice(a, z).split('\n');
+        var isi = baris.filter(function(x) { return x.trim(); });
+        var semuaSama = isi.length && isi.every(function(x) { var m = x.match(RE_TANDA); return m && jenisTanda(m[2]) === jenis; });
+        var n = 1;
+        var hasil = baris.map(function(x) {
+          var polos = x.replace(RE_TANDA, '$1');
+          if (semuaSama) return polos;
+          if (!polos.trim() && baris.length > 1) return polos;
+          var indent = polos.match(/^\s*/)[0];
+          return indent + (jenis === 'nomor' ? (n++) + '.' : '•') + ' ' + polos.slice(indent.length);
+        }).join('\n');
+        ta.focus();
+        ta.setRangeText(hasil, a, z, 'select');
+        if (baris.length === 1) ta.setSelectionRange(a + hasil.length, a + hasil.length);
+        if (jenis === 'nomor' && !semuaSama) nomoriUlang(ta, a);
+        pemicu(ta);
+      }
+
+      function pasangAlat(ta) {
+        if (!ta || ta.dataset.alatDaftar === '1') return;
+        ta.dataset.alatDaftar = '1';
+        var alat = document.createElement('div');
+        alat.className = 'alat-daftar';
+        alat.innerHTML = '<button type="button" data-j="poin">• Poin</button><button type="button" data-j="nomor">1. Nomor</button>' +
+          '<span class="ad-petunjuk">Enter = butir baru · Enter di butir kosong = selesai</span>';
+        alat.addEventListener('mousedown', function(e) { if (e.target.closest('button')) e.preventDefault(); });
+        alat.addEventListener('click', function(e) {
+          var btn = e.target.closest('button');
+          if (btn) ubahDaftar(ta, btn.getAttribute('data-j'));
+        });
+        ta.parentNode.insertBefore(alat, ta);
+      }
+      function pasangSemua(root) {
+        (root || document).querySelectorAll(PILIH_TA).forEach(pasangAlat);
+      }
+
+      document.addEventListener('keydown', function(e) {
+        var ta = e.target;
+        if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !ta.matches || !ta.matches(PILIH_TA)) return;
+        if (tanganiEnter(ta)) e.preventDefault();
+      }, true);
+      // Papan ketik HP sering tidak mengirim kode tombol Enter; tangkap lewat beforeinput.
+      document.addEventListener('beforeinput', function(e) {
+        var ta = e.target;
+        if (!ta.matches || !ta.matches(PILIH_TA)) return;
+        if (e.inputType !== 'insertLineBreak' && e.inputType !== 'insertParagraph') return;
+        if (tanganiEnter(ta)) e.preventDefault();
+      }, true);
+      // Ketik "- " atau "* " di awal baris -> otomatis jadi "• ".
+      document.addEventListener('input', function(e) {
+        var ta = e.target;
+        if (!ta.matches || !ta.matches(PILIH_TA) || e.data !== ' ') return;
+        var pos = ta.selectionStart, v = ta.value;
+        var a = v.lastIndexOf('\n', pos - 1) + 1;
+        var awal = v.slice(a, pos);
+        if (/^\s*[-*] $/.test(awal)) {
+          var ind = awal.match(/^\s*/)[0];
+          ta.setRangeText(ind + '• ', a, pos, 'end');
+        }
+      }, true);
+
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function() { pasangSemua(); });
+      else pasangSemua();
+      new MutationObserver(function(muts) {
+        muts.forEach(function(m) { m.addedNodes.forEach(function(n) { if (n.nodeType === 1) { if (n.matches(PILIH_TA)) pasangAlat(n); else pasangSemua(n); } }); });
+      }).observe(document.body, { childList: true, subtree: true });
+
+      // Tampilan: baris berpoin/bernomor ditampilkan menjorok rapi (teks sudah di-escape).
+      window.daftarRapi = function(html) {
+        var s = String(html == null ? '' : html);
+        var baris = s.split(/\r?\n/);
+        var re = /^(\s*)(•|-|\*|\d{1,3}[.)]|[a-z][.)])\s+(.*)$/;
+        if (!baris.some(function(b) { return re.test(b); })) return s;
+        return '<div class="teks-daftar">' + baris.map(function(b) {
+          var m = b.match(re);
+          if (!m) return '<div class="bd-biasa">' + (b.trim() ? b : '') + '</div>';
+          var tanda = m[2] === '-' || m[2] === '*' ? '•' : m[2];
+          var jorok = Math.min(m[1].replace(/\t/g, '    ').length, 12) * 0.5;
+          return '<div class="bd-baris" style="padding-left:' + jorok + 'em"><span class="bd-tanda">' + tanda + '</span> <span class="bd-isi">' + m[3] + '</span></div>';
+        }).join('') + '</div>';
+      };
     })();
   </script>
 </body>
