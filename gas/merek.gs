@@ -69,13 +69,12 @@ function terapkanMerek_(html) {
       var img = '<img class="logo-merek" src="' + escMerek_(m.logo) + '" alt="">';
       ganti('<div class="brand-emblem"><i class="fas fa-mosque"></i></div>', '<div class="brand-emblem">' + img + '</div>');
       ganti('<div class="lambang"><i class="fas fa-mosque"></i></div>', '<div class="lambang">' + img + '</div>');
-      // Logo dua kali lebih besar dari lambang bawaan, tepat di tengah lingkaran.
+      // Logo berbentuk lencana bulat: mengisi penuh lingkaran (menggantikan lingkaran bawaan).
       sisip += '<style>' +
-        // Latar putih di dalam lingkaran: logo bergambar latar putih tampil bersih tanpa tepi bergerigi.
-        '.sidebar-brand .brand-emblem{width:128px;height:128px;display:flex;align-items:center;justify-content:center;padding:0;background:#fff;overflow:hidden}' +
-        '.brand-emblem .logo-merek{display:block;width:88%;height:88%;object-fit:contain;margin:0}' +
-        'body #hpKepala .lambang{width:84px;height:84px;flex:0 0 84px;padding:0;background:#fff;overflow:hidden}' +
-        'body #hpKepala .lambang .logo-merek{display:block;width:88%;height:88%;object-fit:contain;margin:0}' +
+        '.sidebar-brand .brand-emblem{width:128px;height:128px;display:flex;align-items:center;justify-content:center;padding:0;background:none;border:0;overflow:hidden}' +
+        '.brand-emblem .logo-merek{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%;margin:0}' +
+        'body #hpKepala .lambang{width:84px;height:84px;flex:0 0 84px;padding:0;background:none;border:0;overflow:hidden}' +
+        'body #hpKepala .lambang .logo-merek{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%;margin:0}' +
         '</style>';
     }
     if (m.istilah) {
