@@ -3041,16 +3041,16 @@ function pesertaHadir() {
       let btnCetak = document.querySelector('#hasilFilterCard .btn-dark');
       if (!btnCetak) return;
       let kolomTombol = btnCetak.parentElement;
-      let kolomNama = document.querySelector('#hasilFilterCard .col-md-5');
-      if (kolomNama) { kolomNama.classList.remove('col-md-5'); kolomNama.classList.add('col-md-4'); }
-      kolomTombol.classList.remove('col-md-2');
-      kolomTombol.classList.add('col-md-3');
+      // Filter (nama, tanggal, bulan, tahun) satu baris; tombol cetak/unduh di baris sendiri di bawahnya.
+      let kolomNama = document.querySelector('#hasilFilterCard .col-lg-4');
+      if (kolomNama) { kolomNama.classList.remove('col-lg-4'); kolomNama.classList.add('col-lg-6'); }
+      kolomTombol.className = 'col-12';
       kolomTombol.innerHTML =
-        '<div class="d-flex gap-2 flex-wrap">' +
-          '<select class="form-select" id="formatCetakHasil" aria-label="Format cetak"><option value="hp">Cetak: versi HP</option><option value="a4">Cetak: kertas A4</option></select>' +
-          '<button type="button" class="btn btn-dark w-100" onclick="previewHasil()"><i class="fas fa-print me-1"></i>Preview / Cetak</button>' +
-          '<button type="button" class="btn btn-danger w-100 btn-unduh-hasil" onclick="unduhHasil(\'pdf\')"><i class="fas fa-file-pdf me-1"></i>Unduh PDF</button>' +
-          '<button type="button" class="btn btn-success w-100 btn-unduh-hasil" onclick="unduhHasil(\'jpg\')"><i class="fas fa-file-image me-1"></i>Unduh JPG</button>' +
+        '<div class="aksi-hasil d-flex gap-2 flex-wrap align-items-stretch">' +
+          '<select class="form-select" id="formatCetakHasil" aria-label="Format cetak" style="width:auto;min-width:190px"><option value="hp">Cetak: versi HP</option><option value="a4">Cetak: kertas A4</option></select>' +
+          '<button type="button" class="btn btn-dark flex-fill" onclick="previewHasil()"><i class="fas fa-print me-1"></i>Preview / Cetak</button>' +
+          '<button type="button" class="btn btn-danger flex-fill btn-unduh-hasil" onclick="unduhHasil(\'pdf\')"><i class="fas fa-file-pdf me-1"></i>Unduh PDF</button>' +
+          '<button type="button" class="btn btn-success flex-fill btn-unduh-hasil" onclick="unduhHasil(\'jpg\')"><i class="fas fa-file-image me-1"></i>Unduh JPG</button>' +
         '</div>';
       var pilihFormat = document.getElementById('formatCetakHasil');
       if (pilihFormat) pilihFormat.value = window.CETAK_DEFAULT === 'hp' ? 'hp' : 'a4';
