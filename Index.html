@@ -3432,7 +3432,7 @@ function pesertaHadir() {
         else if (jenis === 'laporan') ringkas = (d.nama || '-') + (d.dapukan ? ' (' + d.dapukan + ')' : '') + ': ' + (d.laporan || '-');
         else ringkas = (d.laporan || '-') + ' | Pengusul: ' + (d.nama || '-') + ' | Status: ' + (d.status || '-') + ' | Keputusan: ' + (d.keputusan || '-');
         var key = jenis === 'usulan' ? d.id : d.row;
-        var tombolHapus = jenis === 'identitas' ? '' : '<button type="button" class="btn btn-sm btn-outline-danger" onclick="hapusDataEdit(\'' + jenis + '\',' + JSON.stringify(key) + ')"><i class="fas fa-trash me-1"></i>Hapus</button>';
+        var tombolHapus = jenis === 'identitas' ? '<button type="button" class="btn btn-sm btn-outline-danger" onclick="hapusSesiEdit(' + JSON.stringify(key) + ')"><i class="fas fa-trash me-1"></i>Hapus sesi</button>' : '<button type="button" class="btn btn-sm btn-outline-danger" onclick="hapusDataEdit(\'' + jenis + '\',' + JSON.stringify(key) + ')"><i class="fas fa-trash me-1"></i>Hapus</button>';
         html += '<tr id="barisEdit_' + jenis + '_' + idx + '"><td>' + (idx + 1) + '</td><td>' + escHasil(d.namaMusyawarah || '-') + '</td><td>' + escHasil(labelTanggalEditHasil(tanggalItemEditHasil(jenis, d))) + '</td><td class="isiEditData" style="white-space:pre-line;min-width:240px">' + escHasil(ringkas) + '</td><td class="aksiEditData"><div class="d-grid gap-2"><button type="button" class="btn btn-sm btn-warning" onclick="mulaiEditData(\'' + jenis + '\',' + JSON.stringify(key) + ',' + idx + ')"><i class="fas fa-edit me-1"></i>Edit</button>' + tombolHapus + '</div></td></tr>';
       });
       html += '</tbody></table></div>' + tombolTambahPoin(jenis);
@@ -3587,6 +3587,18 @@ function pesertaHadir() {
         simpanEditData('hapusLaporanHasil', { id: d.id || '', row: d.row, namaLama: d.nama, laporanLama: d.laporan, namaMusyawarahLama: d.namaMusyawarah });
       }
     }
+
+    function hapusSesiEdit(key) {
+      var d = (cacheEditData.identitas || []).find(function(x) { return Number(x.row) === Number(key); });
+      if (!d) return alert('Data sesi tidak ditemukan.');
+      var tgl = tanggalKunciEditHasil(d.tanggal);
+      var label = (d.namaMusyawarah || '') + ' — ' + labelTanggalEditHasil(tgl) + (d.jam ? ' ' + String(d.jam).slice(0, 5) : '');
+      if (!confirm('HAPUS SESI INI?\n\n' + label + '\n\nIdentitas, semua laporan, usulan/hasil, dan presensi sesi ini akan terhapus permanen.')) return;
+      var ketik = prompt('Ketik HAPUS untuk memastikan:');
+      if (String(ketik || '').trim().toUpperCase() !== 'HAPUS') return alert('Dibatalkan.');
+      simpanEditData('hapusSesiMusyawarah', { row: Number(d.row), namaMusyawarahLama: d.namaMusyawarah, tanggalLama: tgl, jamLama: String(d.jam || '').trim().slice(0, 5) });
+    }
+    window.hapusSesiEdit = hapusSesiEdit;
 
     // ===== EDIT PRESENSI PER SESI =====
     function renderEditPresensi(tanggalPilih) {

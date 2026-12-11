@@ -805,6 +805,52 @@ function editLaporanHasil(data) {
   }
 }
 
+// Hapus satu sesi musyawarah utuh: identitas + laporan, usulan, dan presensi sesi itu (nama + tanggal sama).
+function hapusSesiMusyawarah(data) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName('Identitas');
+    if (!sheet) throw new Error('Sheet Identitas tidak ditemukan');
+    var rows = sheet.getDataRange().getValues();
+    var i = cariBarisIdentitasEdit_(rows, data);
+    if (i < 0) throw new Error('Sesi tidak ditemukan (mungkin sudah dihapus). Muat ulang data.');
+    var nama = String(rows[i][0]).trim();
+    var tgl = tanggalPresensi_(rows[i][2]);
+    var jam = teksSel_(rows[i][3], "HH:mm").slice(0, 5);
+    // Ada sesi lain dengan nama & tanggal sama (jam beda)? Laporan/presensi tidak bisa dipisah per jam.
+    var kembar = 0;
+    for (var r = 1; r < rows.length; r++) {
+      if (r !== i && samaTeks_(rows[r][0], nama) && tanggalPresensi_(rows[r][2]) === tgl) kembar++;
+    }
+    var terhapus = { Laporan: 0, DataUsulan: 0, Presensi: 0 };
+    if (tgl) {
+      [['Laporan', 1, 6, 0], ['DataUsulan', 2, 12, 16], ['Presensi', 1, 6, 0]].forEach(function(cfg) {
+        if (kembar && !cfg[3]) return;
+        var sh = ss.getSheetByName(cfg[0]);
+        if (!sh || sh.getLastRow() < 2) return;
+        var lebar = Math.max(sh.getLastColumn(), cfg[2], cfg[3]);
+        var v = sh.getRange(2, 1, sh.getLastRow() - 1, lebar).getValues();
+        for (var k = v.length - 1; k >= 0; k--) {
+          if (!samaTeks_(v[k][cfg[1] - 1], nama)) continue;
+          if (tanggalPresensi_(v[k][cfg[2] - 1]) !== tgl) continue;
+          if (kembar && teksSel_(v[k][cfg[3] - 1], "HH:mm").slice(0, 5) !== jam) continue;
+          sh.deleteRow(k + 2);
+          terhapus[cfg[0]]++;
+        }
+      });
+    }
+    sheet.deleteRow(i + 1);
+    var pesan = 'Sesi "' + nama + '" ' + (tgl || '') + ' dihapus: ' + terhapus.Laporan + ' laporan, ' +
+      terhapus.DataUsulan + ' usulan, ' + terhapus.Presensi + ' presensi.';
+    if (kembar) pesan += ' Ada sesi lain bernama sama di tanggal yang sama, jadi laporan & presensi tanggal itu dibiarkan.';
+    return pesan;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function hapusLaporanHasil(data) {
   var lock = LockService.getScriptLock();
   lock.waitLock(15000);
