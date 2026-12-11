@@ -97,6 +97,14 @@
   body.versi-hp #tabelPresensi .form-check-input[value="Alpha"]:checked + .form-check-label{background:#c53b3b;border-color:#c53b3b;color:#fff}
   body.versi-hp #tabelPresensi .form-check-input[value="BG"]:checked + .form-check-label{background:#6f7d86;border-color:#6f7d86;color:#fff}
   body.versi-hp #tabelPresensi select{min-height:42px}
+  /* Presensi ringkas: satu nama satu baris (nama kiri, tombol status kanan) */
+  body.versi-hp #tabelPresensi tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;padding:7px 8px 7px 11px;margin-bottom:5px;border-radius:12px}
+  body.versi-hp #tabelPresensi tbody td:nth-child(2){display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px}
+  body.versi-hp #tabelPresensi tbody td:nth-child(3),body.versi-hp #tabelPresensi tbody td:nth-child(4){display:none}
+  body.versi-hp #tabelPresensi tbody td:last-child{display:block;margin:0}
+  body.versi-hp #tabelPresensi .status-presensi-grid{display:flex!important;gap:4px!important;width:auto}
+  body.versi-hp #tabelPresensi .status-presensi-grid .form-check-label{padding:6px 7px;border-radius:9px;font-size:11.5px!important;border-width:1.2px}
+  body.versi-hp #tabelPresensi tbody td[colspan]{grid-column:1 / -1}
 
   /* Hasil musyawarah & lain-lain */
   body.versi-hp #hasilFilterCard .row > [class*="col-"]{width:50%;flex:0 0 50%}

@@ -412,6 +412,15 @@
   left: 2px;
 }
 
+/* Satu peserta satu baris: teks panjang dipotong (lengkapnya muncul saat disentuh / diarahkan) */
+#tabelPresensi tbody td:nth-child(2),
+#tabelPresensi tbody td:nth-child(3),
+#tabelPresensi tbody td:nth-child(4) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Pilihan presensi selalu satu baris: Hadir | Ijin | Alpha | BG */
 #tabelPresensi .status-presensi-grid {
   display: grid !important;
@@ -1062,10 +1071,10 @@
           <table class="table table-bordered table-striped align-middle" id="tabelPresensi" style="width: 100%; min-width: 850px; table-layout: fixed;">
   <colgroup>
     <col style="width: 5%;">
-    <col style="width: 20%;">
-    <col style="width: 15%;">
-    <col style="width: 25%;">
-    <col style="width: 35%;">
+    <col style="width: 23%;">
+    <col style="width: 17%;">
+    <col style="width: 23%;">
+    <col style="width: 32%;">
   </colgroup>
             <thead>
               <tr>
@@ -3812,6 +3821,9 @@ function pesertaHadir() {
       window.renderPresensiTable = function() {
         if (typeof _renderPresensiSebelumnya === 'function') _renderPresensiSebelumnya.apply(this, arguments);
 
+        document.querySelectorAll('#tabelPresensi tbody td:nth-child(2), #tabelPresensi tbody td:nth-child(3), #tabelPresensi tbody td:nth-child(4)').forEach(function(td) {
+          td.title = td.textContent.trim();
+        });
         var selMusy = document.getElementById('selectNamaMusyawarah');
         var musy = selMusy ? selMusy.value : '';
         if (!musy) return;
