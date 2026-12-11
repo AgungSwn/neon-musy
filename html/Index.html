@@ -4,6 +4,61 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Aplikasi Musyawarah Desa</title>
+  <!-- ===== NOTIFIKASI KEREN: pengganti pop-up alert() bawaan browser ===== -->
+  <style>
+    #notifWadah{position:fixed;top:18px;left:50%;transform:translateX(-50%);z-index:20000;display:flex;flex-direction:column;gap:10px;width:min(440px,calc(100vw - 24px));pointer-events:none}
+    .notif{pointer-events:auto;position:relative;display:flex;gap:14px;align-items:flex-start;padding:16px 44px 18px 16px;border-radius:16px;overflow:hidden;
+      background:linear-gradient(135deg,#ffffff 0%,#fbf7ec 100%);border:1px solid rgba(212,175,95,.55);
+      box-shadow:0 18px 45px rgba(4,35,26,.28),0 2px 6px rgba(4,35,26,.12);font-family:Poppins,system-ui,sans-serif;
+      animation:notifMasuk .45s cubic-bezier(.2,1.3,.4,1) both}
+    .notif.keluar{animation:notifKeluar .3s ease-in forwards}
+    .notif-ikon{flex:0 0 44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff;
+      background:linear-gradient(145deg,#135a40,#04231a);box-shadow:0 0 0 4px rgba(212,175,95,.35)}
+    .notif.gagal .notif-ikon{background:linear-gradient(145deg,#c0392b,#7b1d14);box-shadow:0 0 0 4px rgba(192,57,43,.22)}
+    .notif.info .notif-ikon{background:linear-gradient(145deg,#d4af5f,#9c7a2e);box-shadow:0 0 0 4px rgba(212,175,95,.3)}
+    .notif-judul{font-weight:600;font-size:15px;color:#04231a;margin:1px 0 2px}
+    .notif.gagal .notif-judul{color:#8e2318}
+    .notif-isi{font-size:13.5px;color:#3d4a44;line-height:1.45;white-space:pre-line;word-break:break-word}
+    .notif-tutup{position:absolute;top:10px;right:10px;width:26px;height:26px;border:0;border-radius:50%;background:transparent;color:#8a8f8c;font-size:18px;line-height:1;cursor:pointer}
+    .notif-tutup:hover{background:rgba(4,35,26,.07);color:#04231a}
+    .notif-garis{position:absolute;left:0;bottom:0;height:3px;width:100%;transform-origin:left;background:linear-gradient(90deg,#d4af5f,#f1d89a);animation:notifWaktu linear forwards}
+    .notif.gagal .notif-garis{background:linear-gradient(90deg,#c0392b,#e67e6e)}
+    .notif:hover .notif-garis{animation-play-state:paused}
+    @keyframes notifMasuk{from{opacity:0;transform:translateY(-24px) scale(.94)}to{opacity:1;transform:none}}
+    @keyframes notifKeluar{to{opacity:0;transform:translateY(-14px) scale(.96)}}
+    @keyframes notifWaktu{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+    @media print{#notifWadah{display:none}}
+  </style>
+  <script>
+    (function() {
+      function jenisPesan(t) {
+        if (/gagal|error|tidak (boleh|ditemukan|valid|bisa|lengkap)|wajib|salah|belum|dibatalkan|harap|mohon/i.test(t)) return 'gagal';
+        if (/berhasil|tersimpan|disimpan|dihapus|diperbarui|sukses|selesai|ditutup|diaktifkan/i.test(t)) return 'sukses';
+        return 'info';
+      }
+      window.notif = function(pesan, jenis) {
+        var teks = String(pesan == null ? '' : pesan).replace(/\s*ke Google Sheets?/gi, '').trim();
+        jenis = jenis || jenisPesan(teks);
+        var wadah = document.getElementById('notifWadah');
+        if (!wadah) { wadah = document.createElement('div'); wadah.id = 'notifWadah'; wadah.setAttribute('aria-live', 'polite'); (document.body || document.documentElement).appendChild(wadah); }
+        var judul = { sukses: 'Berhasil', gagal: 'Perhatian', info: 'Informasi' }[jenis];
+        var ikon = { sukses: 'fa-check', gagal: 'fa-exclamation', info: 'fa-info' }[jenis];
+        var lama = jenis === 'gagal' ? 7000 : Math.min(9000, 3200 + teks.length * 25);
+        var el = document.createElement('div');
+        el.className = 'notif ' + jenis; el.setAttribute('role', jenis === 'gagal' ? 'alert' : 'status');
+        el.innerHTML = '<div class="notif-ikon"><i class="fas ' + ikon + '"></i></div><div><div class="notif-judul"></div><div class="notif-isi"></div></div><button type="button" class="notif-tutup" aria-label="Tutup">&times;</button><div class="notif-garis"></div>';
+        el.querySelector('.notif-judul').textContent = judul;
+        el.querySelector('.notif-isi').textContent = teks;
+        var garis = el.querySelector('.notif-garis'); garis.style.animationDuration = lama + 'ms';
+        var tutup = function() { if (el.classList.contains('keluar')) return; el.classList.add('keluar'); setTimeout(function() { el.remove(); }, 300); };
+        el.querySelector('.notif-tutup').onclick = tutup;
+        garis.addEventListener('animationend', tutup);
+        wadah.appendChild(el);
+        while (wadah.children.length > 4) wadah.removeChild(wadah.firstChild);
+      };
+      window.alert = function(pesan) { window.notif(pesan); };
+    })();
+  </script>
   <!-- Bootstrap CSS -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <!-- FontAwesome Icons -->
