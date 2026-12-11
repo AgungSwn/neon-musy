@@ -1268,13 +1268,14 @@
               <option value="identitas">Identitas Musyawarah</option>
               <option value="laporan">Laporan</option>
               <option value="usulan">Usulan / Hasil Pembahasan</option>
+              <option value="presensi">Presensi</option>
             </select>
           </div>
           <div class="col-md-4">
             <button type="button" class="btn btn-success w-100" onclick="muatDaftarEditData()"><i class="fas fa-sync-alt me-1"></i> Muat / Segarkan Data</button>
           </div>
         </div>
-        <small class="text-muted mt-2">Pilih data yang sudah tersimpan, lalu tekan Edit. Perubahan akan disimpan ke Google Sheet yang terkait.</small>
+        <small class="text-muted mt-2">Pilih tanggal sesi, lalu edit atau hapus datanya. Perubahan hanya berlaku untuk sesi yang dipilih.</small>
       </div>
       <div id="daftarEditData" class="card p-3 shadow-sm bg-white">
         <p class="text-muted mb-0">Tekan “Muat / Segarkan Data” untuk menampilkan data yang tersimpan.</p>
@@ -3069,7 +3070,7 @@ function pesertaHadir() {
 
   <!-- ===== TAMBAHAN: MENU EDIT DATA (terpisah, fungsi lama tetap dipertahankan) ===== -->
   <script>
-    var cacheEditData = { identitas: [], laporan: [], usulan: [] };
+    var cacheEditData = { identitas: [], laporan: [], usulan: [], presensi: [] };
 
     (function() {
       var switchLamaEdit = window.switchSection;
@@ -3127,11 +3128,11 @@ function pesertaHadir() {
       if (box) box.innerHTML = '<p class="text-muted mb-0">Memuat data...</p>';
       google.script.run
         .withSuccessHandler(function(data) {
-          cacheEditData = data || { identitas: [], laporan: [], usulan: [] };
+          cacheEditData = data || { identitas: [], laporan: [], usulan: [], presensi: [] };
           var namaDiizinkan = window.editHasilNamaDiizinkan || '';
           if (namaDiizinkan) {
             var norm = function(v) { return String(v || '').trim().toLowerCase(); };
-            ['identitas', 'laporan', 'usulan'].forEach(function(k) {
+            ['identitas', 'laporan', 'usulan', 'presensi'].forEach(function(k) {
               cacheEditData[k] = (cacheEditData[k] || []).filter(function(item) {
                 return norm(item.namaMusyawarah) === norm(namaDiizinkan);
               });
@@ -3216,6 +3217,7 @@ function pesertaHadir() {
         return;
       }
       var jenis = jenisEl.value;
+      if (jenis === 'presensi') { renderEditPresensi(tanggalPilih); return; }
       var daftar = (cacheEditData[jenis] || []).filter(function(d) {
         return tanggalKunciEditHasil(tanggalItemEditHasil(jenis, d)) === tanggalPilih;
       });
@@ -3230,7 +3232,8 @@ function pesertaHadir() {
         else if (jenis === 'laporan') ringkas = (d.nama || '-') + (d.dapukan ? ' (' + d.dapukan + ')' : '') + ': ' + (d.laporan || '-');
         else ringkas = (d.laporan || '-') + ' | Pengusul: ' + (d.nama || '-') + ' | Status: ' + (d.status || '-') + ' | Keputusan: ' + (d.keputusan || '-');
         var key = jenis === 'usulan' ? d.id : d.row;
-        html += '<tr id="barisEdit_' + jenis + '_' + idx + '"><td>' + (idx + 1) + '</td><td>' + escHasil(d.namaMusyawarah || '-') + '</td><td>' + escHasil(labelTanggalEditHasil(tanggalItemEditHasil(jenis, d))) + '</td><td class="isiEditData" style="white-space:pre-line;min-width:240px">' + escHasil(ringkas) + '</td><td class="aksiEditData"><button type="button" class="btn btn-sm btn-warning" onclick="mulaiEditData(\'' + jenis + '\',' + JSON.stringify(key) + ',' + idx + ')"><i class="fas fa-edit me-1"></i>Edit</button></td></tr>';
+        var tombolHapus = jenis === 'identitas' ? '' : '<button type="button" class="btn btn-sm btn-outline-danger" onclick="hapusDataEdit(\'' + jenis + '\',' + JSON.stringify(key) + ')"><i class="fas fa-trash me-1"></i>Hapus</button>';
+        html += '<tr id="barisEdit_' + jenis + '_' + idx + '"><td>' + (idx + 1) + '</td><td>' + escHasil(d.namaMusyawarah || '-') + '</td><td>' + escHasil(labelTanggalEditHasil(tanggalItemEditHasil(jenis, d))) + '</td><td class="isiEditData" style="white-space:pre-line;min-width:240px">' + escHasil(ringkas) + '</td><td class="aksiEditData"><div class="d-grid gap-2"><button type="button" class="btn btn-sm btn-warning" onclick="mulaiEditData(\'' + jenis + '\',' + JSON.stringify(key) + ',' + idx + ')"><i class="fas fa-edit me-1"></i>Edit</button>' + tombolHapus + '</div></td></tr>';
       });
       html += '</tbody></table></div>' + tombolTambahPoin(jenis);
       box.innerHTML = html;
@@ -3315,12 +3318,19 @@ function pesertaHadir() {
           html += '<select class="form-select form-select-sm" data-edit-field="aksi">';
           ['Belum','Selesai','Mansuh'].forEach(function(opt) { html += '<option value="' + opt + '" ' + (val === opt ? 'selected' : '') + '>' + opt + '</option>'; });
           html += '</select>';
+        } else if (f[0] === 'status' && jenis === 'usulan') {
+          var terbahas = ['Terbahas', 'Sudah Dibahas'].indexOf(val) !== -1;
+          html += '<select class="form-select form-select-sm" data-edit-field="status">' +
+            '<option value="Terbahas"' + (terbahas ? ' selected' : '') + '>Terbahas (tampil di Hasil)</option>' +
+            '<option value="Belum Dibahas"' + (terbahas ? '' : ' selected') + '>Belum dibahas</option></select>';
+        } else if (['nama', 'pic', 'notulis', 'pimpinan', 'pengambilKeputusan'].indexOf(f[0]) !== -1) {
+          html += '<input class="form-control form-control-sm" type="text" list="editDaftarPeserta" autocomplete="off" data-edit-field="' + f[0] + '" value="' + escHasil(val) + '">';
         } else {
           var type = ['tanggal','tanggalSesi','deadline'].indexOf(f[0]) !== -1 ? 'date' : 'text';
           html += '<input class="form-control form-control-sm" type="' + type + '" data-edit-field="' + f[0] + '" value="' + escHasil(val) + '">';
         }
       });
-      html += '</div>';
+      html += '</div>' + datalistPesertaEdit();
       tr.querySelector('.isiEditData').innerHTML = html;
       tr.querySelector('.aksiEditData').innerHTML = '<div class="d-grid gap-2"><button class="btn btn-sm btn-success" onclick="simpanEditBaris(\'' + jenis + '\',' + JSON.stringify(key) + ',' + idx + ')"><i class="fas fa-save me-1"></i>Simpan</button><button class="btn btn-sm btn-secondary" onclick="renderDaftarEditData()">Batal</button></div>';
     }
@@ -3334,15 +3344,102 @@ function pesertaHadir() {
         var lama = cacheEditData.identitas.find(function(x) { return Number(x.row) === Number(key); });
         if (!lama) return alert('Data identitas tidak ditemukan.');
         data.namaMusyawarahLama = lama.namaMusyawarah;
+        data.row = Number(lama.row);
+        data.tanggalLama = tanggalKunciEditHasil(lama.tanggal);
+        data.jamLama = String(lama.jam || '').trim().slice(0, 5);
         if (!String(data.namaMusyawarah || '').trim()) return alert('Nama Musyawarah tidak boleh kosong.');
+        if (!data.tanggal) return alert('Tanggal tidak boleh kosong.');
+        if ((data.tanggal !== data.tanggalLama || data.namaMusyawarah.trim() !== String(lama.namaMusyawarah).trim()) &&
+            !confirm('Nama/tanggal sesi diubah. Laporan, usulan, dan presensi sesi ini ikut dipindah. Lanjutkan?')) return;
         simpanEditData('editIdentitasHasil', data);
       } else if (jenis === 'laporan') {
+        var lamaLap = cacheEditData.laporan.find(function(x) { return Number(x.row) === Number(key); }) || {};
         data.row = Number(key);
+        data.id = lamaLap.id || '';
+        data.namaLama = lamaLap.nama || '';
+        data.laporanLama = lamaLap.laporan || '';
+        data.namaMusyawarahLama = lamaLap.namaMusyawarah || '';
         simpanEditData('editLaporanHasil', data);
       } else {
         data.id = Number(key);
         simpanEditData('editUsulanHasil', data);
       }
+    }
+
+    // Daftar nama peserta untuk isian nama (bisa dipilih atau diketik).
+    function datalistPesertaEdit() {
+      if (document.getElementById('editDaftarPeserta')) return '';
+      var sudah = {};
+      var opsi = (typeof globalDataPeserta !== 'undefined' && globalDataPeserta || []).filter(function(p) {
+        var k = String(p.nama || '').trim().toLowerCase(); if (!k || sudah[k]) return false; sudah[k] = true; return true;
+      }).map(function(p) { return '<option value="' + escHasil(p.nama) + '">'; }).join('');
+      return '<datalist id="editDaftarPeserta">' + opsi + '</datalist>';
+    }
+
+    function hapusDataEdit(jenis, key) {
+      var d = (cacheEditData[jenis] || []).find(function(x) { return Number(jenis === 'usulan' ? x.id : x.row) === Number(key); });
+      if (!d) return alert('Data tidak ditemukan.');
+      var judul = jenis === 'usulan' ? (d.laporan || '') : ((d.nama || '') + ': ' + (d.laporan || ''));
+      if (!confirm('Hapus ' + (jenis === 'usulan' ? 'usulan' : 'laporan') + ' ini?\n\n' + String(judul).slice(0, 200))) return;
+      if (jenis === 'usulan') {
+        simpanEditData('hapusUsulanLengkap', d.id);
+      } else {
+        simpanEditData('hapusLaporanHasil', { id: d.id || '', row: d.row, namaLama: d.nama, laporanLama: d.laporan, namaMusyawarahLama: d.namaMusyawarah });
+      }
+    }
+
+    // ===== EDIT PRESENSI PER SESI =====
+    function renderEditPresensi(tanggalPilih) {
+      var box = document.getElementById('daftarEditData');
+      var musy = namaMusyEditAktif();
+      var semua = cacheEditData.presensi || [];
+      var sesi = semua.filter(function(p) { return tanggalKunciEditHasil(p.tanggalSesi) === tanggalPilih; });
+      var dariDataLama = false;
+      if (!sesi.length) { sesi = semua.filter(function(p) { return !p.tanggalSesi; }); dariDataLama = sesi.length > 0; }
+      var cariStatus = function(nama) {
+        var r = sesi.find(function(p) { return samaNama(p.nama, nama); });
+        return r ? r.status : '';
+      };
+      var daftar = [], sudah = {};
+      var tambah = function(p) { var k = String(p.nama || '').trim().toLowerCase(); if (!k || sudah[k]) return; sudah[k] = true; daftar.push(p); };
+      (typeof pesertaMusyawarah === 'function' ? pesertaMusyawarah(musy) : []).forEach(tambah);
+      sesi.forEach(tambah);
+      daftar.sort(function(a, b) {
+        return String(a.nama).replace(/^[PB]\.\s*/i, '').localeCompare(String(b.nama).replace(/^[PB]\.\s*/i, ''), 'id', { sensitivity: 'base' });
+      });
+      window.daftarEditPresensi = daftar;
+      if (!daftar.length) { box.innerHTML = '<p class="text-muted mb-0">Belum ada peserta terdaftar untuk musyawarah ini.</p>'; return; }
+      var html = '';
+      if (dariDataLama) html += '<div class="alert alert-warning py-2 small">Sesi ini belum punya presensi bertanggal. Status di bawah diambil dari data lama (sebelum presensi disimpan per tanggal) — periksa lalu simpan.</div>';
+      else if (!sesi.length) html += '<div class="alert alert-info py-2 small">Belum ada presensi tersimpan untuk sesi ini. Semua diisi Alpha — ubah lalu simpan.</div>';
+      html += '<div class="table-responsive"><table class="table table-bordered table-striped align-middle mb-0"><thead class="table-light"><tr><th>No</th><th>Nama</th><th>Kelompok</th><th style="min-width:130px">Kehadiran</th></tr></thead><tbody>';
+      daftar.forEach(function(p, i) {
+        var st = cariStatus(p.nama) || 'Alpha';
+        html += '<tr><td>' + (i + 1) + '</td><td>' + escHasil(p.nama) + '<div class="small text-muted">' + escHasil(p.dapukan || '') + '</div></td><td>' + escHasil(p.kelompok || '') + '</td><td><select class="form-select form-select-sm" data-presensi-idx="' + i + '">' +
+          ['Hadir', 'Ijin', 'Alpha', 'BG'].map(function(o) { return '<option' + (o === st ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></td></tr>';
+      });
+      html += '</tbody></table></div><button type="button" class="btn btn-success mt-3" id="tombolSimpanEditPresensi" onclick="simpanEditPresensi()"><i class="fas fa-save me-1"></i>Simpan presensi ' + escHasil(labelTanggalEditHasil(tanggalPilih)) + '</button>';
+      box.innerHTML = html;
+    }
+
+    function simpanEditPresensi() {
+      var tgl = document.getElementById('editHasilPilihTanggal').value;
+      var musy = namaMusyEditAktif();
+      if (!tgl || !musy) return alert('Pilih musyawarah dan tanggal dulu.');
+      var list = (window.daftarEditPresensi || []).map(function(p, i) {
+        var el = document.querySelector('[data-presensi-idx="' + i + '"]');
+        return { nama: p.nama, kelompok: p.kelompok || '', dapukan: p.dapukan || '', status: el ? el.value : 'Alpha' };
+      });
+      var btn = document.getElementById('tombolSimpanEditPresensi'); if (btn) btn.disabled = true;
+      google.script.run
+        .withSuccessHandler(function(resp) {
+          alert(resp || 'Presensi tersimpan.');
+          muatDaftarEditData();
+          if (typeof muatHasilMusyawarah === 'function') muatHasilMusyawarah();
+          if (typeof muatPresensi === 'function') muatPresensi();
+        })
+        .withFailureHandler(function(err) { if (btn) btn.disabled = false; alert('Gagal menyimpan presensi: ' + (err && err.message ? err.message : err)); })
+        .simpanPresensiCepat({ namaMusyawarah: musy, tanggalSesi: tgl, presensiList: list });
     }
 
     function simpanEditData(namaFungsi, data) {

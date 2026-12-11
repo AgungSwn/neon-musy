@@ -294,7 +294,8 @@ function simpanDataLaporan(data) {
         }
       }
     }
-    sheet.appendRow([data.namaMusyawarah, data.nama, data.dapukan, data.laporan, new Date(), tanggalSesi]);
+    if (sheet.getLastColumn() < 7) sheet.getRange(1, 7).setValue("ID");
+    sheet.appendRow([data.namaMusyawarah, data.nama, data.dapukan, data.laporan, new Date(), tanggalSesi, idLaporanBaru_()]);
   } finally {
     lock.releaseLock();
   }
@@ -630,6 +631,7 @@ function getDataHasil() {
       if (!tanggalLap && d2[j][4]) tanggalLap = normTanggal_(d2[j][4]);
       var itemLap = {
         row: j + 1,
+        id: d2[j].length >= 7 && d2[j][6] ? String(d2[j][6]) : "",
         namaMusyawarah: String(d2[j][0] || "").trim(),
         nama: String(d2[j][1] || ""),
         dapukan: String(d2[j][2] || ""),
@@ -689,46 +691,133 @@ function getDataHasil() {
 }
 
 // ===== EDIT DATA LANGSUNG DARI HALAMAN HASIL MUSYAWARAH =====
-function editIdentitasHasil(data) {
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Identitas');
-  if (!sheet) throw new Error('Sheet Identitas tidak ditemukan');
-  var rows = sheet.getDataRange().getValues();
-  for (var i = 1; i < rows.length; i++) {
-    var tglRow = rows[i][2] instanceof Date ? Utilities.formatDate(rows[i][2], SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone(), "yyyy-MM-dd") : String(rows[i][2] || "").trim();
-    if (String(rows[i][0]).trim() === String(data.namaMusyawarahLama).trim() && (!data.tanggalLama || tglRow === String(data.tanggalLama).trim())) {
-      sheet.getRange(i + 1, 1, 1, 8).setValues([[
-        data.namaMusyawarah, data.hari, data.tanggal, data.jam, data.tempat,
-        data.notulis, data.pimpinan, data.pengambilKeputusan
-      ]]);
-      // Jika nama musyawarah diganti, selaraskan referensinya di sheet terkait.
-      if (String(data.namaMusyawarah).trim() !== String(data.namaMusyawarahLama).trim()) {
-        var ss = SpreadsheetApp.getActiveSpreadsheet();
-        [['Laporan', 1], ['DataUsulan', 2], ['Presensi', 1], ['Usulan', 1]].forEach(function(cfg) {
-          var sh = ss.getSheetByName(cfg[0]);
-          if (!sh || sh.getLastRow() < 2) return;
-          var vals = sh.getRange(2, cfg[1], sh.getLastRow() - 1, 1).getValues();
-          for (var k = 0; k < vals.length; k++) {
-            if (String(vals[k][0]).trim() === String(data.namaMusyawarahLama).trim()) {
-              sh.getRange(k + 2, cfg[1]).setValue(data.namaMusyawarah);
-            }
-          }
-        });
-      }
-      return 'Identitas berhasil diperbarui';
-    }
+// Semua edit bekerja pada SATU sesi (nama musyawarah + tanggal), tidak menyentuh sesi lain.
+
+function idLaporanBaru_() {
+  return String(new Date().getTime()) + String(Math.floor(Math.random() * 900) + 100);
+}
+function teksSel_(v, pola) {
+  if (v instanceof Date && !isNaN(v.getTime())) {
+    return Utilities.formatDate(v, SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || "Asia/Jakarta", pola);
   }
-  throw new Error('Data identitas tidak ditemukan');
+  return String(v == null ? "" : v).trim();
+}
+function samaTeks_(a, b) {
+  return String(a == null ? "" : a).replace(/\s+/g, " ").trim().toLowerCase() ===
+         String(b == null ? "" : b).replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+// Cari baris identitas sesi: pakai nomor baris bila isinya cocok, kalau tidak cari ulang.
+function cariBarisIdentitasEdit_(rows, data) {
+  var cocok = function(i) {
+    return rows[i] && samaTeks_(rows[i][0], data.namaMusyawarahLama) &&
+      (!data.tanggalLama || tanggalPresensi_(rows[i][2]) === String(data.tanggalLama).trim()) &&
+      (!data.jamLama || teksSel_(rows[i][3], "HH:mm").slice(0, 5) === String(data.jamLama).trim().slice(0, 5));
+  };
+  var r = Number(data.row) - 1;
+  if (r >= 1 && cocok(r)) return r;
+  if (!data.tanggalLama) return -1; // tanpa tanggal lama tidak boleh menebak sesi
+  for (var i = 1; i < rows.length; i++) if (cocok(i)) return i;
+  return -1;
+}
+
+function editIdentitasHasil(data) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName('Identitas');
+    if (!sheet) throw new Error('Sheet Identitas tidak ditemukan');
+    var rows = sheet.getDataRange().getValues();
+    var i = cariBarisIdentitasEdit_(rows, data);
+    if (i < 0) throw new Error('Data identitas sesi ini tidak ditemukan. Muat ulang data lalu coba lagi.');
+
+    var namaLama = String(rows[i][0]).trim();
+    var tglLama = tanggalPresensi_(rows[i][2]);
+    var jamLama = teksSel_(rows[i][3], "HH:mm").slice(0, 5);
+    var namaBaru = String(data.namaMusyawarah || "").trim();
+    var tglBaru = String(data.tanggal || "").trim();
+    var jamBaru = String(data.jam || "").trim().slice(0, 5);
+    if (!namaBaru) throw new Error('Nama Musyawarah tidak boleh kosong.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tglBaru)) throw new Error('Tanggal wajib diisi.');
+
+    sheet.getRange(i + 1, 1, 1, 8).setValues([[
+      namaBaru, data.hari, tglBaru, jamBaru, data.tempat, data.notulis, data.pimpinan, data.pengambilKeputusan
+    ]]);
+
+    // Nama/tanggal/jam berubah: pindahkan laporan, usulan, dan presensi MILIK SESI INI saja.
+    var pindah = 0;
+    if (!samaTeks_(namaLama, namaBaru) || tglLama !== tglBaru || jamLama !== jamBaru) {
+      // [sheet, kolom nama, kolom tanggal, kolom jam (0 = tidak ada)]
+      [['Laporan', 1, 6, 0], ['DataUsulan', 2, 12, 16], ['Presensi', 1, 6, 0]].forEach(function(cfg) {
+        var sh = ss.getSheetByName(cfg[0]);
+        if (!sh || sh.getLastRow() < 2) return;
+        var lebar = Math.max(sh.getLastColumn(), cfg[2], cfg[3]);
+        var v = sh.getRange(2, 1, sh.getLastRow() - 1, lebar).getValues();
+        for (var k = 0; k < v.length; k++) {
+          if (!samaTeks_(v[k][cfg[1] - 1], namaLama)) continue;
+          if (tanggalPresensi_(v[k][cfg[2] - 1]) !== tglLama) continue;
+          sh.getRange(k + 2, cfg[1]).setValue(namaBaru);
+          sh.getRange(k + 2, cfg[2]).setValue(tglBaru);
+          if (cfg[3] && jamLama !== jamBaru && teksSel_(v[k][cfg[3] - 1], "HH:mm").slice(0, 5) === jamLama) {
+            sh.getRange(k + 2, cfg[3]).setValue(jamBaru);
+          }
+          pindah++;
+        }
+      });
+    }
+    return 'Identitas berhasil diperbarui' + (pindah ? ' (' + pindah + ' data sesi ini ikut disesuaikan)' : '');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Cari baris laporan: utamakan ID; data lama tanpa ID dicocokkan lewat nomor baris + isi lama.
+function cariBarisLaporan_(sheet, data) {
+  var rows = sheet.getDataRange().getValues();
+  if (data.id) {
+    for (var i = 1; i < rows.length; i++) if (String(rows[i][6] || "") === String(data.id)) return i + 1;
+  }
+  var r = Number(data.row);
+  if (r >= 2 && r <= rows.length && samaTeks_(rows[r - 1][1], data.namaLama) && samaTeks_(rows[r - 1][3], data.laporanLama)) return r;
+  for (var j = 1; j < rows.length; j++) {
+    if (samaTeks_(rows[j][0], data.namaMusyawarahLama || data.namaMusyawarah) && samaTeks_(rows[j][1], data.namaLama) && samaTeks_(rows[j][3], data.laporanLama)) return j + 1;
+  }
+  return -1;
 }
 
 function editLaporanHasil(data) {
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Laporan');
-  if (!sheet) throw new Error('Sheet Laporan tidak ditemukan');
-  var row = Number(data.row);
-  if (!row || row < 2 || row > sheet.getLastRow()) throw new Error('Baris laporan tidak valid');
-  sheet.getRange(row, 1, 1, 4).setValues([[
-    data.namaMusyawarah, data.nama, data.dapukan, data.laporan
-  ]]);
-  return 'Laporan berhasil diperbarui';
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Laporan');
+    if (!sheet) throw new Error('Sheet Laporan tidak ditemukan');
+    var row = cariBarisLaporan_(sheet, data);
+    if (row < 0) throw new Error('Laporan tidak ditemukan (mungkin sudah diubah/dihapus). Muat ulang data.');
+    sheet.getRange(row, 1, 1, 4).setValues([[data.namaMusyawarah, data.nama, data.dapukan, data.laporan]]);
+    var tgl = String(data.tanggalSesi || "").trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(tgl)) sheet.getRange(row, 6).setValue(tgl);
+    if (sheet.getLastColumn() < 7) sheet.getRange(1, 7).setValue("ID");
+    if (!String(sheet.getRange(row, 7).getValue() || "")) sheet.getRange(row, 7).setValue(idLaporanBaru_());
+    return 'Laporan berhasil diperbarui';
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function hapusLaporanHasil(data) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Laporan');
+    if (!sheet) throw new Error('Sheet Laporan tidak ditemukan');
+    var row = cariBarisLaporan_(sheet, data);
+    if (row < 0) throw new Error('Laporan tidak ditemukan (mungkin sudah dihapus). Muat ulang data.');
+    sheet.deleteRow(row);
+    return 'Laporan dihapus';
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function editUsulanHasil(data) {
@@ -745,6 +834,8 @@ function editUsulanHasil(data) {
           data.status || '', data.uraian || '', data.keputusan || '',
           data.deadline || '', data.pic || '', data.aksi || 'Belum'
         ]]);
+        var tgl = String(data.tanggalSesi || "").trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(tgl)) sheet.getRange(i + 1, 12).setValue(tgl);
         return 'Hasil/usulan berhasil diperbarui';
       }
     }
