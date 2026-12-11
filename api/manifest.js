@@ -9,6 +9,17 @@ module.exports = (req, res) => {
   if (nama) {
     m.name = String(process.env.MEREK_JUDUL || ('Aplikasi Musyawarah ' + nama)).trim();
     m.description = 'Musyawarah dan notulen ' + String(process.env.MEREK_WILAYAH || nama).trim();
+    const logo = String(process.env.MEREK_LOGO || '').trim().replace(/\.png$/i, '');
+    if (logo) {
+      m.theme_color = '#0a3d2b';
+      m.background_color = '#ffffff';
+      m.icons = [
+        { src: logo + '-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: logo + '-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: logo + '-maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+        { src: logo + '-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+      ];
+    }
   }
   res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache');

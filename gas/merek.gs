@@ -13,6 +13,8 @@
  *    MEREK_KELOMPOK  pilihan kelompok, dipisah koma      (mis. PC Blimbing,PC Klojen)
  *    MEREK_TEMPAT    pilihan tempat, dipisah koma        (boleh kosong: tinggal "Custom")
  *    CETAK_DEFAULT   hp | a4 — format bawaan tombol Preview / Cetak
+ *    MEREK_LOGO      alamat gambar logo di folder public (mis. /merek/ldii.png);
+ *                    ikon aplikasi memakai berkas -192, -512, -maskable-192/512, -apple, -32 di sebelahnya
  *
  *  Bila MEREK_NAMA tidak diisi, tampilan bawaan (Candi Badut) dipakai apa adanya.
  * =====================================================================
@@ -28,7 +30,8 @@ function merek_() {
     judul: env.MEREK_JUDUL || '',
     kelompok: env.MEREK_KELOMPOK,
     tempat: env.MEREK_TEMPAT,
-    cetak: String(env.CETAK_DEFAULT || '').toLowerCase() === 'hp' ? 'hp' : 'a4'
+    cetak: String(env.CETAK_DEFAULT || '').toLowerCase() === 'hp' ? 'hp' : 'a4',
+    logo: env.MEREK_LOGO || ''
   };
 }
 
@@ -58,6 +61,12 @@ function terapkanMerek_(html) {
       ganti('<div class="brand-sub">Musyawarah Desa</div>', '<div class="brand-sub">' + escMerek_(m.sub) + '</div>');
       ganti('<div class="sb">Musyawarah Desa</div>', '<div class="sb">' + escMerek_(m.sub) + '</div>');
       ganti('me-2"></i>Musyawarah Desa</span>', 'me-2"></i>' + escMerek_(m.sub) + '</span>');
+    }
+    if (m.logo) {
+      var img = '<img class="logo-merek" src="' + escMerek_(m.logo) + '" alt="">';
+      ganti('<div class="brand-emblem"><i class="fas fa-mosque"></i></div>', '<div class="brand-emblem">' + img + '</div>');
+      ganti('<div class="lambang"><i class="fas fa-mosque"></i></div>', '<div class="lambang">' + img + '</div>');
+      sisip += '<style>.brand-emblem .logo-merek{width:84%;height:84%;object-fit:contain}#hpKepala .lambang .logo-merek{width:84%;height:84%;object-fit:contain}</style>';
     }
     if (m.wilayah) ganti('<small>Desa Candi Badut</small>', '<small>' + escMerek_(m.wilayah) + '</small>');
     if (m.kop) ganti('<span class="lm-cap">DESA CANDI BADUT</span>', '<span class="lm-cap">' + escMerek_(m.kop) + '</span>');

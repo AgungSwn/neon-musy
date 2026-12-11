@@ -746,6 +746,15 @@
     }
   </style>
 
+  <!-- ===== FORM PEMBAHASAN: ringkas, kotak uraian & keputusan luas ===== -->
+  <style>
+    .form-pembahasan .pb-kepala { padding: 2px 0 12px; margin-bottom: 14px; border-bottom: 1px solid #ece9e1; }
+    .form-pembahasan .pb-meta { font-size: 12.5px; color: #7a7f7c; }
+    .form-pembahasan .pb-judul { font-weight: 600; font-size: 1.08rem; line-height: 1.35; color: #1b1b1b; margin-top: 2px; }
+    .form-pembahasan .pb-teks { min-height: 170px; resize: vertical; line-height: 1.55; }
+    .form-pembahasan .form-label { font-weight: 600; margin-bottom: 4px; }
+  </style>
+
   <!-- ===== CETAK FORMAT HP: halaman selebar HP (127 mm = 480 px) ===== -->
   <style>
     @page hasilHp { size: 127mm 275mm; margin: 0; }
@@ -810,7 +819,6 @@
 
       <li class="menu-grup">Administrasi</li>
       <li class="nav-item"><a href="#" class="nav-link" onclick="switchSection('master', this)"><i class="fas fa-database"></i><span>Master Data</span></a></li>
-      <li class="nav-item"><a href="#" class="nav-link" onclick="switchSection('sesi', this)"><i class="fas fa-link"></i><span>Buat Sesi</span><em class="menu-badge">Admin</em></a></li>
 
       <li class="menu-grup">Musyawarah</li>
       <li class="nav-item"><a href="#" class="nav-link menu-utama" onclick="switchSection('musyawarah', this)"><i class="fas fa-comments"></i><span>Musyawarah</span></a></li>
@@ -2161,43 +2169,39 @@ function urutNama(list) {
         optionsPeserta += `<option value="${p.nama}" ${selected}>${p.nama} (${p.kelompok})</option>`;
       });
 
+      let esc = function(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
       let container = document.getElementById('detailPembahasanContainer');
       container.innerHTML = `
-        <h5 class="text-success mb-3">Form Pembahasan Usulan</h5>
-        <form onsubmit="simpanHasilPembahasan(event, ${usulan.id})">
-          <div class="mb-3">
-            <label class="form-label"><strong>No:</strong></label>
-            <input type="text" class="form-control bg-light" value="${nomorUrut}" readonly style="width: 100px;">
+        <form class="form-pembahasan" onsubmit="simpanHasilPembahasan(event, ${usulan.id})">
+          <div class="pb-kepala">
+            <div class="pb-meta">Usulan ${nomorUrut} · ${esc(usulan.nama)}${usulan.dapukan ? ' (' + esc(usulan.dapukan) + ')' : ''}</div>
+            <div class="pb-judul">${esc(usulan.laporan)}</div>
           </div>
-          <div class="mb-3">
-            <label class="form-label"><strong>Judul:</strong></label>
-            <input type="text" class="form-control bg-light" value="${usulan.laporan}" readonly>
-          </div>
-          <div class="mb-3">
-            <label class="form-label"><strong>Pengusul:</strong></label>
-            <input type="text" class="form-control bg-light" value="${usulan.nama} (${usulan.dapukan})" readonly>
-          </div>
-          <div class="mb-3">
-            <label class="form-label">Uraian:</label>
-            <textarea class="form-control" id="uraian_${usulan.id}" rows="3" placeholder="Tuliskan uraian...">${usulan.uraian || ''}</textarea>
-          </div>
-          <div class="mb-3">
-            <label class="form-label">Keputusan:</label>
-            <textarea class="form-control" id="keputusan_${usulan.id}" rows="3" placeholder="Tuliskan keputusan...">${usulan.keputusan || ''}</textarea>
-          </div>
-          <div class="row">
-            <div class="col-md-6 mb-3">
-              <label class="form-label">Deadline:</label>
-              <input type="date" class="form-control" id="deadline_${usulan.id}" value="${usulan.deadline || ''}">
+          <label class="form-label" for="uraian_${usulan.id}">Uraian</label>
+          <textarea class="form-control pb-teks" id="uraian_${usulan.id}" rows="7" placeholder="Tuliskan uraian..." oninput="pbTinggi(this)">${esc(usulan.uraian || '')}</textarea>
+          <label class="form-label mt-3" for="keputusan_${usulan.id}">Keputusan</label>
+          <textarea class="form-control pb-teks" id="keputusan_${usulan.id}" rows="7" placeholder="Tuliskan keputusan..." oninput="pbTinggi(this)">${esc(usulan.keputusan || '')}</textarea>
+          <div class="row g-2 mt-2">
+            <div class="col-6">
+              <label class="form-label small mb-1" for="deadline_${usulan.id}">Deadline</label>
+              <input type="date" class="form-control form-control-sm" id="deadline_${usulan.id}" value="${esc(usulan.deadline || '')}">
             </div>
-            <div class="col-md-6 mb-3">
-              <label class="form-label">PIC:</label>
-              <select class="form-select" id="pic_${usulan.id}">${optionsPeserta}</select>
+            <div class="col-6">
+              <label class="form-label small mb-1" for="pic_${usulan.id}">PIC</label>
+              <select class="form-select form-select-sm" id="pic_${usulan.id}">${optionsPeserta}</select>
             </div>
           </div>
-          <button type="submit" class="btn btn-success w-100 w-md-auto">Simpan Pembahasan</button>
+          <button type="submit" class="btn btn-success w-100 mt-3">Simpan Pembahasan</button>
         </form>
       `;
+      container.querySelectorAll('.pb-teks').forEach(pbTinggi);
+    }
+
+    // Kotak uraian/keputusan ikut memanjang mengikuti isi.
+    function pbTinggi(el) {
+      if (!el) return;
+      el.style.height = 'auto';
+      el.style.height = Math.max(el.scrollHeight + 2, 170) + 'px';
     }
 
     function simpanHasilPembahasan(event, id) {
