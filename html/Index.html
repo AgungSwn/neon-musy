@@ -99,6 +99,28 @@
         padding: 0 !important;
       }
     }
+      /* Daftar usulan: belum / sudah dibahas */
+    .ringkas-usulan{background:#fff;border-radius:12px;padding:10px 14px;margin-bottom:10px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+    .ringkas-usulan .ru-teks{font-size:14px;color:#3d4a43;margin-bottom:6px}
+    .ringkas-usulan .ru-bar{height:7px;background:#ece6d4;border-radius:6px;overflow:hidden}
+    .ringkas-usulan .ru-bar > div{height:100%;background:#1e7a4c;border-radius:6px;transition:width .3s}
+    #tabelUsulan tr.usulan-grup td{background:#f3efe2 !important;font-weight:700;color:#004225;font-size:14px}
+    #tabelUsulan .ug-jml{display:inline-block;min-width:22px;padding:0 7px;border-radius:10px;background:#004225;color:#fff;font-size:12px;text-align:center;margin-left:4px}
+    #tabelUsulan .ug-jml-sudah{background:#1e7a4c}
+    #tabelUsulan .ug-petunjuk{font-weight:400;color:#7a847e;font-size:12px;margin-left:8px}
+    #tabelUsulan tr.usulan-sudah td{background:#f6fbf7 !important;color:#4a554f}
+    #tabelUsulan tr.usulan-agenda td{background:#fffaeb !important}
+    #tabelUsulan .badge-usulan{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:8px}
+    #tabelUsulan .badge-terbahas{background:#d8f0e0;color:#1e6b43}
+    #tabelUsulan .badge-agenda{background:#fdecc0;color:#8a5a00}
+    #tabelUsulan .usulan-keputusan{font-size:13px;margin-top:4px;color:#2f3b35}
+    #tabelUsulan .usulan-info{font-size:12px;color:#6b756f;margin-top:2px}
+      body.versi-hp #tabelUsulan tr.usulan-grup{background:transparent;box-shadow:none;padding:8px 2px 2px;margin-bottom:4px}
+    body.versi-hp #tabelUsulan tr.usulan-grup td{background:transparent !important;text-align:left;color:#004225;font-size:14px}
+    body.versi-hp #tabelUsulan tr.usulan-kosong{background:transparent;box-shadow:none}
+    body.versi-hp #tabelUsulan tr.usulan-sudah{background:#f3faf5;border-left:4px solid #1e7a4c}
+    body.versi-hp #tabelUsulan tr.usulan-agenda{background:#fff8e6;border-left-color:#d9a400}
+    body.versi-hp #tabelUsulan tr.usulan-sudah td{background:transparent !important}
   </style>
   <!-- ===== TAMPILAN SIDEBAR MEWAH (hijau zamrud + emas) ===== -->
   <style>
@@ -2006,31 +2028,115 @@ function urutNama(list) {
         seenUsulanRoot.add(root);
         return true;
       });
-      if (filteredUsulan.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted">Belum ada usulan</td></tr>`;
+      renderDaftarUsulan(tbody, filteredUsulan);
+    }
+
+    // ---- Daftar usulan: "Belum dibahas" di atas, "Sudah dibahas" di bawah (bisa dilipat) ----
+    var usulanSudahTerbuka = false;
+    window._urutanUsulanBelum = [];
+    function kelompokStatusUsulan(u) {
+      var st = String(u.status || '').trim();
+      if (st === 'Terbahas' || st === 'Sudah Dibahas') return 'terbahas';
+      if (st === 'Agenda') return 'agenda';
+      return 'belum';
+    }
+    function escUsulan(v) {
+      return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function tanggalPendekUsulan(t) {
+      var b = String(t || '').slice(0, 10).split('-');
+      if (b.length !== 3) return t || '';
+      var bln = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+      return Number(b[2]) + ' ' + bln[Number(b[1]) - 1] + ' ' + b[0];
+    }
+    function pilihanStatusUsulan(u) {
+      return `<select class="form-select form-select-sm" aria-label="Status usulan" onchange="ubahStatusUsulan(${Number(u.id)}, this)">
+                <option value="Terbahas" ${(['Terbahas','Sudah Dibahas'].includes(u.status)) ? 'selected' : ''}>Terbahas</option>
+                <option value="Belum" ${(!u.status || ['Belum','Belum Dibahas'].includes(u.status)) ? 'selected' : ''}>Belum</option>
+                <option value="Agenda" ${(u.status === 'Agenda') ? 'selected' : ''}>Jadikan Agenda Lanjutan</option>
+              </select>`;
+    }
+    function bukaTutupUsulanSudah() {
+      usulanSudahTerbuka = !usulanSudahTerbuka;
+      loadUsulanTable();
+    }
+    function renderDaftarUsulan(tbody, daftar) {
+      var ringkas = document.getElementById('ringkasUsulan');
+      if (!ringkas) {
+        var tabel = document.getElementById('tabelUsulan');
+        var wadah = tabel ? tabel.closest('.table-responsive') : null;
+        if (wadah) {
+          ringkas = document.createElement('div');
+          ringkas.id = 'ringkasUsulan';
+          ringkas.className = 'ringkas-usulan';
+          wadah.parentNode.insertBefore(ringkas, wadah);
+        }
+      }
+      var belum = [], sudah = [];
+      daftar.forEach(function(u, i) { (kelompokStatusUsulan(u) === 'belum' ? belum : sudah).push({ u: u, no: i + 1 }); });
+      window._urutanUsulanBelum = belum.map(function(x) { return Number(x.u.id); });
+
+      if (ringkas) {
+        if (!daftar.length) { ringkas.innerHTML = ''; ringkas.style.display = 'none'; }
+        else {
+          var persen = Math.round(sudah.length / daftar.length * 100);
+          ringkas.style.display = '';
+          ringkas.innerHTML = '<div class="ru-teks"><b>' + sudah.length + ' dari ' + daftar.length + '</b> usulan sudah dibahas</div>' +
+            '<div class="ru-bar"><div style="width:' + persen + '%"></div></div>';
+        }
+      }
+      if (!daftar.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted" data-label="">Belum ada usulan</td></tr>';
         return;
       }
 
-      filteredUsulan.forEach((u, idx) => {
-        tbody.innerHTML += `
-          <tr>
-            <td>${idx + 1}</td>
+      var html = '<tr class="usulan-grup"><td colspan="5" data-label=""><span class="ug-judul">Belum dibahas</span> <span class="ug-jml">' + belum.length + '</span></td></tr>';
+      if (!belum.length) {
+        html += '<tr class="usulan-kosong"><td colspan="5" class="text-center text-muted" data-label=""><i class="fas fa-circle-check text-success me-1"></i> Semua usulan sudah dibahas.</td></tr>';
+      }
+      belum.forEach(function(x) {
+        var u = x.u;
+        html += `
+          <tr class="usulan-belum">
+            <td>${x.no}</td>
             <td>${u.laporan}</td>
             <td>${u.nama} (${u.dapukan})${u.tanggalAsal ? `<br><small class="text-muted">Agenda dari sesi ${u.tanggalAsal}</small>` : ""}</td>
             <td style="min-width: 245px;">
               <button class="btn btn-sm btn-primary me-1" onclick="bahasUsulan(${Number(u.id)})"><i class="fas fa-comments"></i> Bahas</button>
               <button class="btn btn-sm btn-danger" onclick="hapusUsulan(${Number(u.id)})"><i class="fas fa-trash"></i> Hapus</button>
             </td>
-            <td style="min-width: 145px;">
-              <select class="form-select form-select-sm" aria-label="Status usulan" onchange="ubahStatusUsulan(${Number(u.id)}, this)">
-                <option value="Terbahas" ${(['Terbahas','Sudah Dibahas'].includes(u.status)) ? 'selected' : ''}>Terbahas</option>
-                <option value="Belum" ${(!u.status || ['Belum','Belum Dibahas'].includes(u.status)) ? 'selected' : ''}>Belum</option>
-                <option value="Agenda" ${(u.status === 'Agenda') ? 'selected' : ''}>Jadikan Agenda Lanjutan</option>
-              </select>
-            </td>
-          </tr>
-        `;
+            <td style="min-width: 145px;">${pilihanStatusUsulan(u)}</td>
+          </tr>`;
       });
+
+      if (sudah.length) {
+        html += '<tr class="usulan-grup usulan-grup-sudah" onclick="bukaTutupUsulanSudah()" style="cursor:pointer"><td colspan="5" data-label="">' +
+          '<i class="fas fa-chevron-' + (usulanSudahTerbuka ? 'down' : 'right') + ' me-1"></i><span class="ug-judul">Sudah dibahas</span> <span class="ug-jml ug-jml-sudah">' + sudah.length + '</span>' +
+          '<span class="ug-petunjuk">' + (usulanSudahTerbuka ? 'ketuk untuk melipat' : 'ketuk untuk melihat') + '</span></td></tr>';
+        if (usulanSudahTerbuka) sudah.forEach(function(x) {
+          var u = x.u;
+          var agenda = kelompokStatusUsulan(u) === 'agenda';
+          var tanda = agenda
+            ? '<span class="badge-usulan badge-agenda"><i class="fas fa-share me-1"></i>Dibawa ke sesi berikutnya</span>'
+            : '<span class="badge-usulan badge-terbahas"><i class="fas fa-check me-1"></i>Terbahas</span>';
+          var kep = String(u.keputusan || '').trim();
+          var kepPendek = kep.length > 160 ? kep.slice(0, 157) + '…' : kep;
+          var info = [];
+          if (u.pic) info.push('PIC: ' + escUsulan(u.pic));
+          if (u.deadline) info.push('Deadline: ' + escUsulan(tanggalPendekUsulan(u.deadline)));
+          html += `
+          <tr class="usulan-sudah${agenda ? ' usulan-agenda' : ''}">
+            <td>${x.no}</td>
+            <td>${u.laporan}<div class="mt-1">${tanda}</div>${kep ? `<div class="usulan-keputusan"><b>Keputusan:</b> ${escUsulan(kepPendek)}</div>` : ''}${info.length ? `<div class="usulan-info">${info.join(' · ')}</div>` : ''}</td>
+            <td>${u.nama} (${u.dapukan})${u.tanggalAsal ? `<br><small class="text-muted">Agenda dari sesi ${u.tanggalAsal}</small>` : ""}</td>
+            <td style="min-width: 245px;">
+              <button class="btn btn-sm btn-outline-primary" onclick="bahasUsulan(${Number(u.id)})"><i class="fas fa-eye"></i> Lihat/Ubah</button>
+            </td>
+            <td style="min-width: 145px;">${pilihanStatusUsulan(u)}</td>
+          </tr>`;
+        });
+      }
+      tbody.innerHTML = html;
     }
 
     function loadReviewTable() {
@@ -2204,9 +2310,24 @@ function urutNama(list) {
             </div>
           </div>
           <button type="submit" class="btn btn-success w-100 mt-3">Simpan Pembahasan</button>
+          ${(window._urutanUsulanBelum || []).some(function(x) { return x !== Number(usulan.id); }) ? `<button type="button" class="btn btn-outline-success w-100 mt-2" onclick="simpanDanLanjutPembahasan(${usulan.id})"><i class="fas fa-forward me-1"></i> Simpan &amp; lanjut ke usulan berikutnya</button>` : ''}
         </form>
       `;
       container.querySelectorAll('.pb-teks').forEach(pbTinggi);
+    }
+
+    // Simpan pembahasan lalu langsung buka usulan berikutnya yang belum dibahas.
+    function simpanDanLanjutPembahasan(id) {
+      window._pbTanpaAlert = true;
+      try { window.simpanHasilPembahasan({ preventDefault: function() {} }, id); }
+      finally { window._pbTanpaAlert = false; }
+      var berikut = (window._urutanUsulanBelum || []).filter(function(x) { return x !== Number(id); })[0];
+      if (berikut) {
+        bahasUsulan(berikut);
+        window.scrollTo(0, 0);
+      } else {
+        alert('Hasil pembahasan berhasil disimpan. Semua usulan sudah dibahas.');
+      }
     }
 
     // Kotak uraian/keputusan ikut memanjang mengikuti isi.
@@ -2226,7 +2347,7 @@ function urutNama(list) {
         usulan.pic = document.getElementById(`pic_${id}`).value;
         usulan.status = 'Terbahas';
 
-        alert('Hasil pembahasan berhasil disimpan!');
+        if (!window._pbTanpaAlert) alert('Hasil pembahasan berhasil disimpan!');
         loadUsulanTable();
         switchSubTab('usulan', document.querySelector('#musyawarahTabs .nav-link:nth-child(4)'));
       }
