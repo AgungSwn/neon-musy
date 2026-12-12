@@ -51,3 +51,17 @@ CREATE OR REPLACE VIEW v_lembar AS
   FROM lembar l LEFT JOIN baris b ON b.lembar = l.nama GROUP BY l.urutan, l.nama ORDER BY l.urutan;
 CREATE OR REPLACE VIEW v_isi AS
   SELECT lembar, nomor AS baris, nilai AS isi FROM baris;
+
+-- Draf ketikan yang tampil langsung (realtime) di perangkat lain: Laporan & Pembahasan.
+CREATE SEQUENCE IF NOT EXISTS seq_langsung;
+CREATE TABLE IF NOT EXISTS langsung (
+  ruang      text NOT NULL,                      -- nama musyawarah | tanggal sesi
+  kunci      text NOT NULL,                      -- mis. 'lap:teks', 'pb:12:uraian', '@<perangkat>' (kehadiran)
+  nilai      text,                               -- NULL = draf sudah disimpan / tidak ada
+  perangkat  text NOT NULL DEFAULT '',
+  oleh       text NOT NULL DEFAULT '',
+  seq        bigint NOT NULL DEFAULT 0,
+  diubah     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (ruang, kunci)
+);
+CREATE INDEX IF NOT EXISTS langsung_seq ON langsung (ruang, seq);

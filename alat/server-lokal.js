@@ -8,6 +8,7 @@ const rute = {
   '/api/impor': require(path.join(__dirname, '..', 'api', 'impor')),
   '/api/manifest': require(path.join(__dirname, '..', 'api', 'manifest')),
   '/api/favicon': require(path.join(__dirname, '..', 'api', 'favicon')),
+  '/api/langsung': require(path.join(__dirname, '..', 'api', 'langsung')),
 };
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');

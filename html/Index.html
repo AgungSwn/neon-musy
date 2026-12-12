@@ -5201,5 +5201,287 @@ function rapikanHuruf_(teks) {
       };
     })();
   </script>
+  <!-- ===== REALTIME: ketikan Laporan & Pembahasan langsung tampil di perangkat lain ===== -->
+  <style>
+    .lk-pil{display:inline-flex;align-items:center;gap:7px;padding:4px 12px;border-radius:999px;font-size:12.5px;font-weight:500;cursor:pointer;
+      background:rgba(10,61,43,.08);color:#0a3d2b;border:1px solid rgba(10,61,43,.18);vertical-align:middle;margin-left:10px;user-select:none}
+    .lk-pil .lk-titik{width:8px;height:8px;border-radius:50%;background:#9aa39f}
+    .lk-pil.on .lk-titik{background:#1fa463;box-shadow:0 0 0 0 rgba(31,164,99,.6);animation:lkDenyut 1.8s infinite}
+    .lk-pil.off{background:rgba(192,57,43,.08);color:#8e2318;border-color:rgba(192,57,43,.25)}
+    .lk-pil.off .lk-titik{background:#c0392b}
+    @keyframes lkDenyut{70%{box-shadow:0 0 0 7px rgba(31,164,99,0)}100%{box-shadow:0 0 0 0 rgba(31,164,99,0)}}
+    .lk-terkunci{background:#fbf7ec!important;border-color:#d4af5f!important;box-shadow:0 0 0 3px rgba(212,175,95,.25)!important}
+    .lk-tanda{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#8a6a1f;margin:4px 0 0;font-weight:500}
+    .lk-tanda .lk-pena{animation:lkGoyang 1s ease-in-out infinite}
+    @keyframes lkGoyang{50%{transform:translateX(3px)}}
+    @media print{.lk-pil,.lk-tanda{display:none!important}}
+  </style>
+  <script>
+    (function() {
+      var SAYA = 'p' + Math.random().toString(36).slice(2, 10);
+      var KUNCI_TAHAN = 3500;       // kotak terkunci selama perangkat lain masih mengetik (ms)
+      var JEDA = 1200, JEDA_GAGAL = 5000;
+      var ruang = '', sejak = 0, cache = {}, hadir = [], gagalBeruntun = 0, sedangTarik = false;
+      var tunda = {}, timerKirim = null, terakhirKetikLokal = {}, ikutiRemote = false, dalamBahas = false;
+
+      function labelSaya() {
+        var n = ''; try { n = localStorage.getItem('musyNamaPerangkat') || ''; } catch (e) {}
+        if (n) return n;
+        return /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? 'Perangkat HP' : 'Perangkat PC';
+      }
+      function ruangSekarang() {
+        var sel = document.getElementById('selectNamaMusyawarah');
+        var nama = sel ? String(sel.value || '').trim().toLowerCase().replace(/\s+/g, ' ') : '';
+        if (!nama) return '';
+        return nama + '|' + (typeof tanggalSesiAktif === 'function' ? tanggalSesiAktif() : '');
+      }
+      function aktif() {
+        var sec = document.getElementById('section-musyawarah');
+        return document.visibilityState === 'visible' && sec && sec.classList.contains('active');
+      }
+
+      // ---- kunci <-> elemen ----
+      function elemen(k) {
+        if (k === 'lap:nama') return document.getElementById('laporanNamaPeserta');
+        if (k === 'lap:teks') return document.getElementById('isiLaporanTeks');
+        var m = /^pb:(\d+):(uraian|keputusan|deadline|pic)$/.exec(k);
+        return m ? document.getElementById(m[2] + '_' + m[1]) : null;
+      }
+      function kunciDari(el) {
+        if (!el || !el.id) return '';
+        if (el.id === 'laporanNamaPeserta') return 'lap:nama';
+        if (el.id === 'isiLaporanTeks') return 'lap:teks';
+        var m = /^(uraian|keputusan|deadline|pic)_(\d+)$/.exec(el.id);
+        return m ? 'pb:' + m[2] + ':' + m[1] : '';
+      }
+
+      // ---- kirim (dibatasi ~0,4 detik sekali selama mengetik) ----
+      function antreKirim(k, v) {
+        tunda[k] = v;
+        if (!timerKirim) timerKirim = setTimeout(kirimSekarang, 400);
+      }
+      function kirimSekarang() {
+        timerKirim = null;
+        var d = Object.keys(tunda).map(function(k) { return { k: k, v: tunda[k] }; });
+        tunda = {};
+        if (!d.length || !ruang) return;
+        fetch('/api/langsung', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ a: 'kirim', r: ruang, p: SAYA, o: labelSaya(), d: d }) })
+          .catch(function() { d.forEach(function(x) { if (!(x.k in tunda)) tunda[x.k] = x.v; }); if (!timerKirim) timerKirim = setTimeout(kirimSekarang, 2000); });
+      }
+      document.addEventListener('input', ketikLokal, true);
+      document.addEventListener('change', ketikLokal, true);
+      function ketikLokal(ev) {
+        var el = ev.target, k = kunciDari(el);
+        if (!k || !ruang || el.dataset.lkRemote === '1') return;
+        terakhirKetikLokal[k] = Date.now();
+        antreKirim(k, el.value);
+      }
+
+      // ---- terapkan nilai dari perangkat lain ----
+      function terapkan(k, rec) {
+        var el = elemen(k);
+        if (!el || rec.v === null || rec.v === undefined) return;
+        if (el.value === rec.v) return;
+        if (document.activeElement === el && Date.now() - (terakhirKetikLokal[k] || 0) < 2000) return;
+        var fokus = document.activeElement === el && typeof el.selectionStart === 'number';
+        var a = fokus ? el.selectionStart : 0, b = fokus ? el.selectionEnd : 0;
+        el.dataset.lkRemote = '1';
+        el.value = rec.v;
+        if (el.tagName === 'SELECT') {
+          if (k === 'lap:nama' && typeof autofillDapukanLaporan === 'function') autofillDapukanLaporan();
+          if (!rec.v && el.options.length) el.selectedIndex = 0;
+        }
+        el.dataset.lkRemote = '';
+        if (fokus) { try { el.setSelectionRange(Math.min(a, el.value.length), Math.min(b, el.value.length)); } catch (e) {} }
+        if (el.classList.contains('pb-teks') && typeof pbTinggi === 'function') pbTinggi(el);
+      }
+      function terapkanSemua() {
+        Object.keys(cache).forEach(function(k) { if (k.indexOf('lap:') === 0 || k.indexOf('pb:') === 0) terapkan(k, cache[k]); });
+        perbaruiKunci();
+      }
+
+      // ---- kunci kotak yang sedang diketik orang lain ----
+      function perbaruiKunci() {
+        var kini = Date.now();
+        Object.keys(cache).forEach(function(k) {
+          var el = elemen(k); if (!el) return;
+          var rec = cache[k];
+          var dikunci = rec.p !== SAYA && rec.v !== null && kini - rec.t < KUNCI_TAHAN &&
+            !(document.activeElement === el && kini - (terakhirKetikLokal[k] || 0) < 1500);
+          var tanda = el.parentNode && el.parentNode.querySelector('.lk-tanda[data-k="' + k + '"]');
+          if (dikunci) {
+            if (el.tagName === 'SELECT') el.disabled = true; else el.readOnly = true;
+            el.classList.add('lk-terkunci');
+            if (!tanda) {
+              tanda = document.createElement('div'); tanda.className = 'lk-tanda'; tanda.setAttribute('data-k', k);
+              el.insertAdjacentElement('afterend', tanda);
+            }
+            tanda.innerHTML = '<i class="fas fa-pen lk-pena"></i> <span></span>';
+            tanda.querySelector('span').textContent = (rec.o || 'Perangkat lain') + ' sedang mengetik…';
+          } else if (el.classList.contains('lk-terkunci')) {
+            if (el.tagName === 'SELECT') el.disabled = false; else el.readOnly = false;
+            el.classList.remove('lk-terkunci');
+            if (tanda) tanda.remove();
+          }
+        });
+      }
+      setInterval(perbaruiKunci, 500);
+
+      // ---- ikuti usulan yang sedang dibahas perangkat lain ----
+      function idPembahasanTerbuka() {
+        var t = document.querySelector('#detailPembahasanContainer textarea[id^="uraian_"]');
+        return t ? Number(t.id.split('_')[1]) : 0;
+      }
+      function tabPembahasanTampil() {
+        var t = document.getElementById('tab-pembahasan');
+        return t && !t.classList.contains('d-none') && t.style.display !== 'none';
+      }
+      function bukaUsulanRemote(id) {
+        var buka = function() {
+          if (!(globalDataUsulan || []).some(function(u) { return Number(u.id) === id; })) return;
+          ikutiRemote = true;
+          try { bahasUsulan(id); } finally { ikutiRemote = false; }
+          terapkanSemua();
+        };
+        if ((globalDataUsulan || []).some(function(u) { return Number(u.id) === id; })) return buka();
+        google.script.run.withSuccessHandler(function(list) {
+          globalDataUsulan = list || []; if (typeof loadUsulanTable === 'function') loadUsulanTable(); buka();
+        }).getDataUsulanLengkap();
+      }
+      function cekIkuti(rec, awal) {
+        var id = Number(rec.v) || 0;
+        if (!id || !tabPembahasanTampil() || idPembahasanTerbuka() === id) return;
+        if (awal && idPembahasanTerbuka()) return;
+        var ketikTerakhir = Math.max.apply(null, [0].concat(Object.keys(terakhirKetikLokal).map(function(k) { return terakhirKetikLokal[k]; })));
+        if (Date.now() - ketikTerakhir < 8000) return;
+        bukaUsulanRemote(id);
+      }
+
+      // ---- peristiwa dari perangkat lain ----
+      var timerMuatUsulan = null;
+      function peristiwa(k) {
+        if (k === 'ev:usulan') {
+          clearTimeout(timerMuatUsulan);
+          timerMuatUsulan = setTimeout(function() {
+            google.script.run.withSuccessHandler(function(list) {
+              if (!list) return; globalDataUsulan = list;
+              if (typeof loadUsulanTable === 'function') loadUsulanTable();
+            }).getDataUsulanLengkap();
+          }, 800);
+        }
+        if ((k === 'ev:usulan' || k === 'ev:laporan') && typeof muatHasilMusyawarah === 'function') {
+          setTimeout(function() { try { muatHasilMusyawarah(); } catch (e) {} }, 900);
+        }
+      }
+
+      // ---- tarik perubahan ----
+      function tarik() {
+        var r = ruangSekarang();
+        if (!aktif() || !r) { tampilPil(); return jadwal(JEDA); }
+        if (r !== ruang) { ruang = r; sejak = 0; cache = {}; }
+        if (sedangTarik) return jadwal(JEDA);
+        sedangTarik = true;
+        var awal = sejak === 0, ruangMinta = ruang;
+        fetch('/api/langsung', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ a: 'tarik', r: ruang, s: sejak, p: SAYA, o: labelSaya() }) })
+          .then(function(x) { return x.json(); })
+          .then(function(j) {
+            sedangTarik = false;
+            if (!j || !j.ok) throw new Error(j && j.e);
+            gagalBeruntun = 0;
+            if (ruangMinta !== ruang) return jadwal(0);
+            hadir = j.hadir || [];
+            var kini = Date.now();
+            (j.d || []).forEach(function(rec) {
+              rec.t = kini - Number(rec.u || 0);
+              var lama = cache[rec.k];
+              cache[rec.k] = rec;
+              if (rec.p === SAYA) return;
+              if (rec.k.indexOf('ev:') === 0) { if (!awal && (!lama || lama.v !== rec.v)) peristiwa(rec.k); return; }
+              if (rec.k === 'pb:buka') { cekIkuti(rec, awal); return; }
+              terapkan(rec.k, rec);
+            });
+            sejak = j.s || sejak;
+            perbaruiKunci(); tampilPil(); jadwal(JEDA);
+          })
+          .catch(function(e) { console.warn('[langsung]', e && e.message); sedangTarik = false; gagalBeruntun++; tampilPil(); jadwal(gagalBeruntun > 2 ? JEDA_GAGAL : JEDA * 2); });
+      }
+      var timerTarik = null;
+      function jadwal(ms) { clearTimeout(timerTarik); timerTarik = setTimeout(tarik, ms); }
+      document.addEventListener('visibilitychange', function() { if (document.visibilityState === 'visible') jadwal(50); });
+
+      // ---- penanda "Live" ----
+      var pil = null;
+      function tampilPil() {
+        if (!pil) {
+          var h = document.querySelector('#section-musyawarah > h2');
+          if (!h) return;
+          pil = document.createElement('span'); pil.className = 'lk-pil';
+          pil.title = 'Klik untuk mengganti nama perangkat ini';
+          pil.onclick = function() {
+            var n = prompt('Nama yang tampil di perangkat lain saat Anda mengetik:', labelSaya());
+            if (n === null) return;
+            try { localStorage.setItem('musyNamaPerangkat', String(n).trim().slice(0, 40)); } catch (e) {}
+            tampilPil();
+          };
+          h.appendChild(pil);
+        }
+        var r = ruangSekarang();
+        pil.className = 'lk-pil' + (!r ? '' : (gagalBeruntun > 2 ? ' off' : ' on'));
+        var lain = hadir.filter(function(x) { return x.p !== SAYA; });
+        var teks = !r ? 'Live: pilih musyawarah' : (gagalBeruntun > 2 ? 'Offline — menyambung ulang…' :
+          'Live · ' + (lain.length ? (lain.length + 1) + ' perangkat' : 'hanya perangkat ini'));
+        pil.innerHTML = '<span class="lk-titik"></span><span></span>';
+        pil.lastChild.textContent = teks;
+        pil.title = (lain.length ? 'Terhubung: ' + lain.map(function(x) { return x.o; }).join(', ') + '\n' : '') + 'Anda: ' + labelSaya() + ' (klik untuk ganti nama)';
+      }
+
+      // ---- kaitkan ke fungsi aplikasi ----
+      function kirimPeristiwa(k) { antreKirim(k, String(Date.now())); }
+      document.addEventListener('DOMContentLoaded', function() {
+        var form = document.getElementById('formLaporan');
+        if (form) form.addEventListener('reset', function() {
+          if (!ruang) return;
+          antreKirim('lap:nama', ''); antreKirim('lap:teks', ''); kirimPeristiwa('ev:laporan');
+        });
+      });
+      window.addEventListener('load', function() {
+        var asliBahas = window.bahasUsulan;
+        if (typeof asliBahas === 'function') {
+          window.bahasUsulan = bahasUsulan = function(id) {
+            dalamBahas = true;
+            var hasil;
+            try { hasil = asliBahas.apply(this, arguments); } finally { dalamBahas = false; }
+            if (!ikutiRemote && ruang) antreKirim('pb:buka', String(id));
+            setTimeout(terapkanSemua, 0);
+            return hasil;
+          };
+        }
+        var asliSimpanPb = window.simpanHasilPembahasan;
+        if (typeof asliSimpanPb === 'function') {
+          window.simpanHasilPembahasan = function(event, id) {
+            var hasil = asliSimpanPb.apply(this, arguments);
+            if (ruang) {
+              ['uraian', 'keputusan', 'deadline', 'pic'].forEach(function(f) { antreKirim('pb:' + id + ':' + f, null); });
+              setTimeout(function() { kirimPeristiwa('ev:usulan'); }, 3000);
+            }
+            return hasil;
+          };
+        }
+        var asliSub = window.switchSubTab;
+        if (typeof asliSub === 'function') {
+          window.switchSubTab = function(tab) {
+            var hasil = asliSub.apply(this, arguments);
+            if (tab === 'pembahasan' && !dalamBahas && !idPembahasanTerbuka() && cache['pb:buka'] && cache['pb:buka'].p !== SAYA &&
+                Date.now() - cache['pb:buka'].t < 3 * 3600 * 1000) bukaUsulanRemote(Number(cache['pb:buka'].v));
+            setTimeout(terapkanSemua, 0);
+            return hasil;
+          };
+        }
+        jadwal(300);
+      });
+    })();
+  </script>
 </body>
 </html>
